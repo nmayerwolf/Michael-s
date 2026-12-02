@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Soybeans — Simple View</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.nav:hover{background:#EDF1EE}
+</style>
+</helmet>
+<div style="min-height:100%;background:#F6F7F5;color:#17201C;font-family:Inter,system-ui,sans-serif;font-size:15px;line-height:1.5">
+  <header style="background:#FFFFFF;border-bottom:1px solid #E2E6E3">
+    <div style="max-width:1200px;margin:0 auto;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:16px;justify-content:space-between">
+      <div style="display:flex;align-items:center;gap:10px">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#1F6B4F"/><path d="M6 19l5-6 4 3 7-9" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span style="font-family:Newsreader,serif;font-weight:600;font-size:20px">Commodity Intelligence</span>
+      </div>
+      <nav style="display:flex;flex-wrap:wrap;gap:4px" aria-label="Main">
+        <a class="nav" href="Main.dc.html" style="padding:8px 14px;border-radius:8px">Overview</a>
+        <a class="nav" href="Agriculture.dc.html" style="padding:8px 14px;border-radius:8px;background:#E3EEE8;font-weight:600">Agriculture</a>
+        <a class="nav" href="Energy.dc.html" style="padding:8px 14px;border-radius:8px">Energy</a>
+        <a class="nav" href="Metals.dc.html" style="padding:8px 14px;border-radius:8px">Metals</a>
+        <a class="nav" href="TrackRecord.dc.html" style="padding:8px 14px;border-radius:8px">Track record</a>
+      </nav>
+      <div style="display:flex;border:1px solid #C9D1CC;border-radius:999px;padding:3px;background:#FFFFFF" role="group" aria-label="View">
+        <span style="padding:6px 16px;border-radius:999px;background:#1F6B4F;color:#FFFFFF;font-weight:600;font-size:14px">Simple</span>
+        <a href="SoybeansPro.dc.html" style="padding:6px 16px;border-radius:999px;font-size:14px;color:#3F4A44">Professional</a>
+      </div>
+    </div>
+  </header>
+  <div style="background:#FFF4D6;border-bottom:1px solid #EBD9A0;text-align:center;padding:8px 24px;font-size:13px;color:#5C4A0E">Layout mockup · all numbers and texts are sample content</div>
+
+  <main style="max-width:1200px;margin:0 auto;padding:28px 24px 48px">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px">
+      <div>
+        <a href="Main.dc.html" style="color:#1F6B4F;font-size:14px;text-decoration:underline">← Overview</a>
+        <h1 style="font-family:Newsreader,serif;font-weight:600;font-size:38px;line-height:1.1;margin:6px 0 0">Soybeans</h1>
+        <div style="display:flex;align-items:baseline;gap:12px;margin-top:6px"><span style="font-family:Newsreader,serif;font-size:30px;font-weight:600">1,045.50</span><span style="color:#46514B">USc/bu</span><span style="color:#17613D;font-weight:500">+0.4% today</span><span style="color:#46514B;font-size:13px">· Closing price, data as of Nov 28</span></div>
+      </div>
+      <div style="display:flex;gap:4px;background:#E9EDEA;border-radius:10px;padding:4px" role="group" aria-label="Forecast horizon">
+        <span style="padding:7px 18px;border-radius:7px;color:#3F4A44">1 week</span>
+        <span style="padding:7px 18px;border-radius:7px;background:#FFFFFF;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,0.08)">3 months</span>
+      </div>
+    </div>
+
+    <div style="background:#FFF9E6;border:1px solid #EBD9A0;border-radius:10px;padding:10px 16px;margin-bottom:20px;color:#5C4A0E;font-size:14px"><strong>Experimental forecast.</strong> In testing, this model has not yet beaten a simple benchmark, so treat it as one input, not a prediction.</div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+      <div style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:20px">
+        <section style="background:#FFFFFF;border:1px solid #E2E6E3;border-radius:14px;padding:22px 26px">
+          <h2 style="font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#46514B;margin:0 0 14px">The story in 30 seconds</h2>
+          <div style="margin-bottom:14px"><div style="font-weight:600">What is happening</div><div style="color:#2E3A34">Soybean prices have moved sideways for about two months and are close to their 50-day average.</div></div>
+          <div style="margin-bottom:14px"><div style="font-weight:600">Why</div><div style="color:#2E3A34">Price is still above its long-term (200-day) average, but recent momentum has faded. Fund positioning is not extreme in either direction.</div></div>
+          <div style="margin-bottom:14px"><div style="font-weight:600">What could happen next</div><div style="color:#2E3A34">Our experimental 3-month view is neutral: roughly even odds of a rise or a fall. A typical range is 925 to 1,170.</div></div>
+          <div style="margin-bottom:14px"><div style="font-weight:600">Main risks</div><div style="color:#2E3A34">Weather in South America, trade policy news, and USDA supply and demand revisions.</div></div>
+          <div><div style="font-weight:600">How reliable is this</div><div style="color:#2E3A34">Low. Sources are not conflicting, but our model has no proven edge yet. <a href="TrackRecord.dc.html" style="color:#1F6B4F;text-decoration:underline">See the track record</a></div></div>
+        </section>
+
+        <section style="background:#FFFFFF;border:1px solid #E2E6E3;border-radius:14px;padding:22px 26px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px"><h2 style="font-size:16px;margin:0">Price and 3-month range</h2><span style="font-size:13px;color:#46514B">Shaded area: where price ends up 8 times out of 10</span></div>
+          <svg width="100%" viewBox="0 0 700 260" role="img" aria-label="Soybean price over the last year with the shaded 3-month forecast range">
+            <line x1="40" y1="30" x2="690" y2="30" stroke="#E7EBE8"/><line x1="40" y1="95" x2="690" y2="95" stroke="#E7EBE8"/><line x1="40" y1="160" x2="690" y2="160" stroke="#E7EBE8"/><line x1="40" y1="225" x2="690" y2="225" stroke="#E7EBE8"/>
+            <text x="34" y="34" text-anchor="end" font-size="11" fill="#46514B">1,200</text><text x="34" y="99" text-anchor="end" font-size="11" fill="#46514B">1,100</text><text x="34" y="164" text-anchor="end" font-size="11" fill="#46514B">1,000</text><text x="34" y="229" text-anchor="end" font-size="11" fill="#46514B">900</text>
+            <polygon points="480,118 690,56 690,196 480,118" fill="#1F6B4F" fill-opacity="0.14"/>
+            <polyline points="40,170 80,160 120,176 160,150 200,141 240,158 280,132 320,121 360,130 400,112 440,120 480,118" fill="none" stroke="#17201C" stroke-width="2"/>
+            <line x1="480" y1="118" x2="690" y2="112" stroke="#1F6B4F" stroke-width="2" stroke-dasharray="6 5"/>
+            <circle cx="480" cy="118" r="4" fill="#17201C"/>
+            <text x="486" y="236" font-size="11" fill="#46514B">Today</text><text x="684" y="248" text-anchor="end" font-size="11" fill="#46514B">In 3 months</text>
+            <text x="684" y="50" text-anchor="end" font-size="12" fill="#17613D" font-weight="600">Likely high 1,170</text><text x="684" y="212" text-anchor="end" font-size="12" fill="#9B2C1B" font-weight="600">Likely low 925</text>
+          </svg>
+        </section>
+      </div>
+
+      <aside style="flex:1 1 340px;display:flex;flex-direction:column;gap:20px">
+        <section style="background:#FFFFFF;border:1px solid #E2E6E3;border-radius:14px;padding:22px 24px">
+          <div style="font-size:13px;color:#46514B">3-month outlook</div>
+          <span style="display:inline-flex;align-items:center;gap:8px;background:#EDEFF2;color:#3A424D;border-radius:999px;padding:5px 16px 5px 12px;font-weight:600;font-size:18px;margin:6px 0 18px"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 7h10" stroke="#3A424D" stroke-width="2" stroke-linecap="round"/></svg>Neutral</span>
+          <div style="font-size:13px;color:#46514B;margin-bottom:6px">Chance price is higher in 3 months</div>
+          <div style="display:flex;height:14px;border-radius:7px;overflow:hidden"><div style="width:51%;background:#1F6B4F"></div><div style="width:49%;background:#B8503F"></div></div>
+          <div style="display:flex;justify-content:space-between;font-weight:600;margin:6px 0 18px"><span style="color:#17613D">51% higher</span><span style="color:#9B2C1B">49% lower</span></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #EDF0EE"><span style="color:#46514B">Expected change</span><span style="font-weight:600">+0.4%</span></div>
+          <div style="display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid #EDF0EE"><span style="color:#46514B">Typical range</span><span style="font-weight:600">925 – 1,170</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid #EDF0EE"><span style="color:#46514B">Confidence</span><span style="display:flex;align-items:center;gap:8px"><span style="display:flex;gap:3px"><i style="width:18px;height:6px;border-radius:3px;background:#1F6B4F;display:block"></i><i style="width:18px;height:6px;border-radius:3px;background:#D3DAD6;display:block"></i><i style="width:18px;height:6px;border-radius:3px;background:#D3DAD6;display:block"></i></span><strong>Low</strong></span></div>
+        </section>
+
+        <section style="background:#FFFFFF;border:1px solid #E2E6E3;border-radius:14px;padding:22px 24px">
+          <h2 style="font-size:16px;margin:0 0 12px">Three possible paths</h2>
+          <div style="display:flex;gap:10px;align-items:center;padding:8px 0"><span style="width:56px;font-weight:600;color:#17613D">Higher</span><span style="flex:1;color:#46514B">≈ 1,113 (+6.5%)</span><strong>25%</strong></div>
+          <div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #EDF0EE"><span style="width:56px;font-weight:600;color:#3A424D">Flat</span><span style="flex:1;color:#46514B">≈ 1,050 (0%)</span><strong>50%</strong></div>
+          <div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #EDF0EE"><span style="width:56px;font-weight:600;color:#9B2C1B">Lower</span><span style="flex:1;color:#46514B">≈ 986 (−5.7%)</span><strong>25%</strong></div>
+          <div style="font-size:13px;color:#46514B;margin-top:8px">The three add up to 100%. This is the chance of a direction, not of hitting a specific price.</div>
+        </section>
+
+        <section style="background:#FFFFFF;border:1px solid #E2E6E3;border-radius:14px;padding:22px 24px">
+          <h2 style="font-size:16px;margin:0 0 8px">What would change our mind</h2>
+          <ul style="margin:0;padding-left:20px;color:#2E3A34"><li>Price closes outside the range above</li><li>A big revision in the USDA supply and demand report</li><li>Volatility jumps to an unusually high level</li></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer style="border-top:1px solid #E2E6E3;background:#FFFFFF"><div style="max-width:1200px;margin:0 auto;padding:18px 24px;color:#46514B;font-size:13px">Market information only. Not investment advice. Forecasts are experimental and can be wrong; past performance does not guarantee future results.</div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1620}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

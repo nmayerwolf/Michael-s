@@ -1,0 +1,57 @@
+# CLAUDE.md — Commodity Market Intelligence (v1.0)
+
+Plataforma de análisis y pronóstico de commodities: agricultura, energía y metales.
+Principio: KISS. Lo más simple que funcione de punta a punta.
+
+Referencias (solo lectura, no se editan):
+- `docs/mockups/` — maquetas validadas de la interfaz (7 pantallas, HTML estático). **Son la fuente de verdad del diseño y los textos de la web.**
+- `docs/PRD.md` — documento de producto largo. La v1.0 es un subconjunto; si choca con este archivo, gana este archivo.
+
+## Alcance v1.0
+- **9 mercados, 3 grupos** (definidos en `pipeline/pipeline/config.py`; agregar uno = agregar una entrada):
+  - Agriculture: soybeans (ZS=F), corn (ZC=F), wheat (ZW=F)
+  - Energy: WTI (CL=F), Brent (BZ=F), natural gas (NG=F)
+  - Metals: gold (GC=F), silver (SI=F), copper (HG=F)
+- Pipeline nocturno: descarga precios, calcula indicadores técnicos, genera pronósticos base, escribe el registro y los JSON de la web.
+- Pronósticos a 1 semana (5 días hábiles) y 3 meses (63). Siempre "Experimental" salvo que pasen las puertas de validación.
+- Web (7 pantallas, ver mockups): Overview; páginas de categoría Agriculture / Energy / Metals (misma plantilla); página de Commodity con toggle Simple/Profesional (misma plantilla para los 9); Track record.
+- FUERA de v1.0: auth, usuarios, base de datos, IA conversacional, alertas, fundamentales (USDA, EIA, etc.), COT, clima, curva de futuros, horizontes 6M/12M, otros mercados.
+  En la vista Profesional queda la caja "Coming next" con esos temas.
+  (v1.1: login con Google vía Auth.js + lista `ALLOWED_EMAILS`.)
+
+## Stack
+- Monorepo: `/pipeline` (Python), `/web` (Next.js + TypeScript), `/data` (archivos generados), `/docs`.
+- Pipeline: Python >= 3.10, `uv`, pandas, numpy, scikit-learn, pyarrow, yfinance, pytest, ruff. Sin statsmodels/arch/LightGBM en v1.0 (volatilidad con EWMA; modelo ML = Ridge).
+- Datos: Parquet (precios) y JSON/JSONL (salidas). Sin base de datos.
+- Ejecución: GitHub Actions con cron nocturno; commitea `/data` y eso dispara el deploy en Vercel.
+- Web: Next.js (App Router) leyendo los JSON en build time (páginas estáticas), ECharts, desplegado en Vercel. Toggle Simple/Profesional con estado en cliente que se conserva al navegar.
+- Datos de ejemplo: `--sample` genera series sintéticas en `data/sample/` para desarrollo sin red. La web usa `data/export/` si existe y si no `data/sample/export/`, mostrando una franja visible "Sample data".
+- Fuentes: precios con `yfinance` (no oficial; solo uso no comercial). Cada fuente es un conector con interfaz `fetch -> validate`.
+
+## Reglas que no se rompen
+1. **El registro de pronósticos es solo-anexar.** `data/ledger/forecasts.jsonl`, una línea por pronóstico, con `prev_hash` y `content_hash` (SHA-256 encadenado). Nunca editar ni borrar líneas; una corrección es una línea nueva con `supersedes_id`. Un test verifica la cadena y falla si se altera una línea vieja. Los resultados van aparte en `data/ledger/outcomes.jsonl`.
+2. **Sin fuga de información.** Cada dato lleva `observed_at` y `known_at`. Los backtests son walk-forward con purga y embargo igual al horizonte, y evalúan sobre muestras no solapadas. Tests que prueben que cambiar datos futuros no cambia un pronóstico pasado.
+3. **Los números los producen modelos, no un LLM.** Ningún texto de IA entra al registro. Los textos de la vista Simple salen de plantillas sobre datos estructurados.
+4. **Probabilidad de dirección ≠ probabilidad de tocar un precio.** Se guardan por separado. Los escenarios bull/base/bear suman 100%.
+5. **Comparar siempre contra referencias simples** (caminata aleatoria, tasa base de subidas). Si el conjunto no las supera de forma convincente, la confianza se limita a "Baja" y el pronóstico queda "Experimental".
+6. **Sin consejo personalizado.** Aviso legal visible en todas las pantallas; nada de tamaños de posición ni niveles de entrada.
+7. **Simple primero.** No agregar dependencias, servicios ni abstracciones sin necesidad concreta.
+8. **Honestidad en la interfaz:** "Neutral" y "confianza Baja" son resultados válidos y se muestran tal cual; nunca esconder la incertidumbre.
+
+## Modelo (v1.0)
+- Objetivo: retorno logarítmico a h días hábiles (1W=5, 3M=63). Dirección: bullish/neutral/bearish con banda muerta de 0.25σ.
+- Modelos: caminata aleatoria (benchmark), tasa base (benchmark de probabilidad), deriva histórica, Ridge sobre features técnicas. Conjunto con pesos iguales de los tres primeros que producen media; σ = promedio de volatilidades (realizada 60d y EWMA).
+- Salida: dirección, P(sube)/P(baja), retorno y precio esperado, cuantiles 5/10/25/50/75/90/95, rango 80%, escenarios bull/base/bear, confianza (Baja/Media/Alta), reglas de invalidación, hash de la instantánea de datos.
+- Backtest por mercado y horizonte: acierto direccional, MAE, RMSE, Brier y su skill vs tasa base, calibración, cobertura del rango 80%.
+- Estado inicial: el código del pipeline está parcialmente escrito (config, precios, indicadores). Revisarlo antes de seguir.
+
+## Convenciones
+- Python tipado, `ruff` + `pytest`; cada indicador con test contra valores de referencia calculados a mano.
+- Web: componentes simples, sin librerías de estado; textos de la vista Simple de ~60 palabras máximo por bloque y sin jerga; colores de dirección siempre con texto e ícono además del color.
+- Idioma de la interfaz: inglés (preparado para ES/PT). Comentarios, commits y README: español.
+- Commits chicos y frecuentes. Antes de dar algo por terminado: `pytest` y `next build`.
+
+## Comandos (completar al crear el proyecto)
+- Pipeline local: `cd pipeline && uv run python -m pipeline.run [--sample]`
+- Tests: `cd pipeline && uv run pytest`
+- Web: `cd web && npm run dev` / `npm run build`
