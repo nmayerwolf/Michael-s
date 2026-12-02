@@ -84,7 +84,7 @@ export interface Forecast {
     capped_by_skill_gate: boolean;
   };
   status: "Experimental" | "Validated";
-  inputs?: { cot: boolean; eia?: boolean };
+  inputs?: { cot: boolean; eia?: boolean; usda?: boolean };
   invalidation: { id: string; text: string }[];
 }
 
@@ -172,6 +172,19 @@ export interface EiaBlock {
   ablation?: Record<HorizonKey, CotAblation>;
 }
 
+export interface UsdaBlock {
+  status: "ok" | "unavailable";
+  commodity: string;
+  fresh?: boolean;
+  observed_at?: string;
+  known_at?: string;
+  ge?: number;
+  sentence?: string | null;
+  history?: { date: string[]; ge: number[] };
+  used_in_model?: Record<HorizonKey, boolean>;
+  ablation?: Record<HorizonKey, CotAblation>;
+}
+
 export interface Detail {
   id: string;
   name: string;
@@ -191,7 +204,7 @@ export interface Detail {
     macd_hist: (number | null)[];
   };
   seasonality: { week: number; mean: number; std: number; n: number }[];
-  fundamentals?: { cot: CotBlock; eia?: EiaBlock }; // ausente en exports anteriores a v1.1; eia solo en energia
+  fundamentals?: { cot: CotBlock; eia?: EiaBlock; usda?: UsdaBlock }; // ausente en exports anteriores a v1.1; eia solo en energia, usda solo en agricultura
 }
 
 export interface TrackRecord {

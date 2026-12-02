@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Chart } from "./Chart";
-import { inventoryOption, macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
+import { cropOption, inventoryOption, macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
 import { Change, Chip, ConfidenceBars } from "./ui";
 import { useView } from "./ViewProvider";
 import { PRO_COMING_NEXT } from "@/lib/content";
 import { HORIZON_ADJ, HORIZON_LABEL, dateLong, dateShort, level, pct, price } from "@/lib/format";
-import type { CotBlock, Detail, EiaBlock, HorizonKey } from "@/lib/types";
+import type { CotBlock, Detail, EiaBlock, HorizonKey, UsdaBlock } from "@/lib/types";
 import { pctInt } from "@/lib/format";
 
 export function CommodityView({ d }: { d: Detail }) {
@@ -225,6 +225,7 @@ function Pro({ d, h }: { d: Detail; h: HorizonKey }) {
 
       <Positioning d={d} h={h} />
       {d.fundamentals?.eia && <Inventories d={d} h={h} e={d.fundamentals.eia} />}
+      {d.fundamentals?.usda && <CropCondition d={d} h={h} u={d.fundamentals.usda} />}
 
       <section className="panel">
         <h2 className="eyebrow">Backtest · walk-forward, non-overlapping</h2>
@@ -384,6 +385,67 @@ function Inventories({ d, h, e }: { d: Detail; h: HorizonKey; e: EiaBlock }) {
         </>
       ) : (
         <p className="muted" style={{ margin: 0 }}>Not enough inventory history to test it.</p>
+      )}
+    </section>
+  );
+}
+
+function CropCondition({ d, h, u }: { d: Detail; h: HorizonKey; u: UsdaBlock }) {
+  const opt = useMemo(() => (u.history ? cropOption(u.history) : null), [u.history]);
+  const title = "US crop condition (USDA)";
+  if (u.status !== "ok" || !opt || !u.history) {
+    return (
+      <section className="panel">
+        <h2 className="eyebrow">{title}</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Crop condition data was not available at the last update. Forecasts do not use it.
+        </p>
+      </section>
+    );
+  }
+  const ab = u.ablation?.[h];
+  const used = u.used_in_model?.[h] ?? false;
+  return (
+    <section className="panel">
+      <h2 className="eyebrow">{title}</h2>
+      <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+        Share of the national crop rated good or excellent, weekly during the growing season.
+      </p>
+      <Chart option={opt} height={190} label={`${d.name} share of crop rated good or excellent`} />
+      <div style={{ marginTop: 12 }}>
+        <div className="kv"><span className="muted">Rated good or excellent</span><b>{u.ge == null ? "—" : pctInt(u.ge)}</b></div>
+        <div className="kv"><span className="muted">Week ending</span><b>{dateShort(u.observed_at!)}</b></div>
+      </div>
+      <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+        {u.fresh
+          ? `The report comes out the Monday after the week ends, so the model only treats it as known from ${dateShort(u.known_at!)}.`
+          : "The crop is out of season: the last report is old, so it is not used for today's forecast."}
+      </p>
+      <h3 style={{ fontSize: 14, margin: "16px 0 6px" }}>
+        Is it in the {HORIZON_ADJ[h]} model? <span className={used ? "up" : ""}>{used ? "Yes" : "No, context only"}</span>
+      </h3>
+      {ab?.available ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Same dates, same method</th><th className="num">Without crop condition</th><th className="num">With crop condition</th></tr></thead>
+              <tbody>
+                <tr><td>Brier score ({ab.n} forecasts, in season)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
+                <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: "10px 0 0", fontWeight: 600 }}>
+            {used
+              ? "Crop condition improved out-of-sample accuracy convincingly, so it is part of this model in season."
+              : "Crop condition did not improve out-of-sample accuracy convincingly, so it is shown as context only."}
+          </p>
+          {!used && ab.reasons && (
+            <ul className="list" style={{ fontSize: 13 }}>{ab.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+        </>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>Not enough crop condition history to test it.</p>
       )}
     </section>
   );
