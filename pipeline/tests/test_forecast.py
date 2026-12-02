@@ -139,7 +139,8 @@ def test_inputs_declaran_si_se_uso_cot(df):
     i = len(feat) - 1
     sin = fc.forecast_at(feat, i, "1W")
     con = fc.forecast_at(feat, i, "1W", use_cot=True)
-    assert sin["inputs"] == {"cot": False, "cot_observed_at": None, "cot_known_at": None}
+    assert sin["inputs"] == {"cot": False, "cot_observed_at": None, "cot_known_at": None,
+                             "eia": False, "eia_observed_at": None, "eia_known_at": None}
     assert con["inputs"]["cot"] is True and con["inputs"]["cot_observed_at"]
     # el COT solo toca el Ridge: la tasa base y sigma no cambian, y el hash si (otro insumo)
     assert con["base_rate_up"] == sin["base_rate_up"] and con["sigma_h"] == sin["sigma_h"]

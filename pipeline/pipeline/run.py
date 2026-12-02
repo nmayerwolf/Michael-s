@@ -7,12 +7,13 @@ Si falla la de posicionamiento (CFTC) se sigue con el modelo de solo precios y s
 el registro anota en `inputs` que insumos uso cada pronostico.
 """
 import argparse
+import os
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-from pipeline import backtest, cot, export, forecast, ledger, prices
+from pipeline import backtest, cot, eia, export, forecast, ledger, prices
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
 
 BACKFILL_WEEKS = 12  # solo --sample: semanas de historia con las que se inicializa el registro
@@ -56,6 +57,28 @@ def run_cot(sample: bool, only: list[str]) -> dict[str, pd.DataFrame | None]:
     return out
 
 
+def run_eia(sample: bool, only: list[str]) -> dict[str, pd.DataFrame | None]:
+    """Descarga y valida inventarios EIA (solo mercados con `eia`). Un fallo degrada a None, avisando."""
+    keys = [k for k in only if COMMODITIES[k].get("eia")]
+    if not sample and keys and not os.environ.get("EIA_API_KEY"):
+        print("[eia] AVISO: sin EIA_API_KEY, se sigue sin inventarios", file=sys.stderr, flush=True)
+        return dict.fromkeys(keys)
+    conn = eia.SampleEiaConnector() if sample else eia.EiaConnector()
+    out: dict[str, pd.DataFrame | None] = {}
+    for key in keys:
+        try:
+            df, warns = conn.validate(conn.fetch(COMMODITIES[key]["eia"]))
+        except Exception as e:  # noqa: BLE001 - EIA caida: seguir sin inventarios, avisando
+            print(f"[eia] AVISO {key}: sin inventarios hoy ({e})", file=sys.stderr, flush=True)
+            out[key] = None
+            continue
+        out[key] = df
+        print(f"[eia] {key}: {len(df)} semanas hasta {df['observed_at'].iloc[-1].date()}", flush=True)
+        for w in warns:
+            print(f"[eia] {key}: aviso: {w}", flush=True)
+    return out
+
+
 def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
     """Datos de ejemplo: pronosticos semanales pasados, calculados punto a punto (causales)."""
     n = len(feat)
@@ -65,7 +88,8 @@ def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
             ledger.add_forecast(fc_path, key, forecast.forecast_at(feat, i, h))
 
 
-def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | None], sample: bool) -> None:
+def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | None], sample: bool,
+                eias: dict[str, pd.DataFrame | None] | None = None) -> None:
     base = data_dir(sample)
     fc_path, out_path = base / "ledger" / "forecasts.jsonl", base / "ledger" / "outcomes.jsonl"
     seed = sample and not fc_path.exists()
@@ -73,24 +97,33 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
     for key, df in dfs.items():
         cot_df = cots.get(key)
         cf = cot.weekly_features(cot_df) if cot_df is not None else None
-        feat = forecast.build_features(df, cf)
+        eia_df = (eias or {}).get(key)
+        ef = eia.weekly_features(eia_df) if eia_df is not None else None
+        feat = forecast.build_features(df, cf, ef)
         n = len(feat)
         if seed:
             _backfill_sample(fc_path, key, feat)
         fcs, bts, cmps, used = {}, {}, {}, {}
+        ecmps, eused = {}, {}
         for h in HORIZONS:
             # ablacion pareada: el COT entra al modelo solo si mejora de forma convincente
             cmp = backtest.compare_cot(feat, h) if cf is not None else {"available": False, "adopt": False}
             use = bool(cmp["adopt"])
-            bt = backtest.run_backtest(df, h, feat, use_cot=use)
+            ecmp = backtest.compare_eia(feat, h) if ef is not None else {"available": False, "adopt": False}
+            use_e = bool(ecmp["adopt"])
+            bt = backtest.run_backtest(df, h, feat, use_cot=use, use_eia=use_e)
             f = forecast.forecast_at(feat, n - 1, h, skill=bt["skill_component"],
-                                     gate_passed=bt["gate"]["passed"], use_cot=use)
+                                     gate_passed=bt["gate"]["passed"], use_cot=use, use_eia=use_e)
+            ecmps[h], eused[h] = ecmp, use_e
             ledger.add_forecast(fc_path, key, f)
             fcs[h], bts[h], cmps[h], used[h] = f, bt, cmp, use
         fund = export.cot_block(cot_df, cf, cmps, used)
+        if COMMODITIES[key].get("eia"):
+            fund["eia"] = export.eia_block(COMMODITIES[key]["eia"], eia_df, ef, ecmps, eused)
         markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts, fund))
         print(f"[forecast] {key}: 1W {fcs['1W']['direction']}, 3M {fcs['3M']['direction']}"
-              f" | COT en modelo: {used}", flush=True)
+              f" | COT en modelo: {used}"
+              + (f" | EIA en modelo: {eused}" if ef is not None else ""), flush=True)
     new = ledger.resolve_outcomes(fc_path, out_path, dfs)
     print(f"[ledger] {len(new)} resultados nuevos", flush=True)
     errors = ledger.verify(fc_path) + ledger.verify(out_path)
@@ -111,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         dfs = run_prices(args.sample, args.only)
-        run_markets(dfs, run_cot(args.sample, args.only), args.sample)
+        run_markets(dfs, run_cot(args.sample, args.only), args.sample, run_eia(args.sample, args.only))
     except Exception as e:  # noqa: BLE001 - fuente caida o datos invalidos: abortar, no inventar
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

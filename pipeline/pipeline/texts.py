@@ -54,7 +54,22 @@ def positioning(rank: float | None) -> str | None:
     return "Fund positioning is not extreme in either direction."
 
 
-def story(name: str, group: str, stats: dict, cot_rank: float | None = None) -> dict:
+INVENTORY_LABEL = {"crude": "US crude oil inventories", "gas": "US natural gas storage"}
+
+
+def inventories(kind: str | None, dev: float | None) -> str | None:
+    """Frase sobre inventarios EIA vs el promedio estacional de 5 anios (dev = fraccion, ej. 0.04)."""
+    if kind is None or dev is None:
+        return None
+    label = INVENTORY_LABEL[kind]
+    if abs(dev) < 0.02:
+        return f"{label} are close to their 5-year seasonal average."
+    side = "above" if dev > 0 else "below"
+    return f"{label} are {abs(dev) * 100:.0f}% {side} their 5-year seasonal average."
+
+
+def story(name: str, group: str, stats: dict, cot_rank: float | None = None,
+          inventory: str | None = None) -> dict:
     """Bloques 'what is happening / why / risks'. stats: ret42, dist50, dist200, mom21, vol60."""
     nm = plain_name(name)
     sideways = abs(stats["ret42"]) < 0.5 * stats["vol60"] * (42**0.5)
@@ -75,6 +90,8 @@ def story(name: str, group: str, stats: dict, cot_rank: float | None = None) -> 
     pos = positioning(cot_rank)
     if pos:
         why += " " + pos
+    if inventory:
+        why += " " + inventory
     return {"what": what, "why": why, "risks": GROUP_RISKS[group]}
 
 

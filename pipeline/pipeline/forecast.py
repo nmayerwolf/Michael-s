@@ -18,6 +18,7 @@ from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
 
 from pipeline import cot as cotmod
+from pipeline import eia as eiamod
 from pipeline import indicators as ind
 from pipeline.config import DEAD_BAND, HORIZONS, MIN_TRAIN_ROWS, MODEL_VERSION, QUANTILES, WARMUP
 
@@ -38,10 +39,12 @@ FEATURES = {
 }
 
 
-LABELS = {**FEATURES, **cotmod.COT_FEATURES}
+LABELS = {**FEATURES, **cotmod.COT_FEATURES, **eiamod.EIA_FEATURES}
 
 
-def build_features(df: pd.DataFrame, cot_feats: pd.DataFrame | None = None) -> pd.DataFrame:
+def build_features(
+    df: pd.DataFrame, cot_feats: pd.DataFrame | None = None, eia_feats: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """Indicadores + features del modelo. Todas causales (ver tests).
 
     cot_feats: features semanales de COT (cot.weekly_features). Se alinean por known_at: cada fila
@@ -59,6 +62,8 @@ def build_features(df: pd.DataFrame, cot_feats: pd.DataFrame | None = None) -> p
     out["atr"] = out["atr14"] / c
     if cot_feats is not None:
         out = pd.concat([out, cotmod.align(out, cot_feats)], axis=1)
+    if eia_feats is not None:
+        out = pd.concat([out, eiamod.align(out, eia_feats)], axis=1)
     return out
 
 
@@ -72,7 +77,7 @@ def _round_level(price: float, min_level: float) -> float:
     return math.ceil(min_level / step) * step
 
 
-def _data_hash(df: pd.DataFrame, i: int, use_cot: bool = False) -> str:
+def _data_hash(df: pd.DataFrame, i: int, use_cot: bool = False, use_eia: bool = False) -> str:
     """Hash de la instantanea de datos usada: precios y, si el modelo los usa, los reportes COT."""
     h = hashlib.sha256()
     for d, c in zip(df["date"].iloc[: i + 1], df["close"].iloc[: i + 1], strict=True):
@@ -81,6 +86,10 @@ def _data_hash(df: pd.DataFrame, i: int, use_cot: bool = False) -> str:
         cols = ["cot_observed_at", *cotmod.COT_FEATURES]
         for row in df[cols].iloc[: i + 1].drop_duplicates().itertuples(index=False):
             h.update(("cot:" + ":".join(f"{v}" for v in row) + "\n").encode())
+    if use_eia:
+        cols = ["eia_observed_at", "eia_value", *eiamod.EIA_FEATURES]
+        for row in df[cols].iloc[: i + 1].drop_duplicates().itertuples(index=False):
+            h.update(("eia:" + ":".join(f"{v}" for v in row) + "\n").encode())
     return h.hexdigest()
 
 
@@ -137,11 +146,13 @@ def forecast_at(
     embargo: int = 0,
     with_hash: bool = True,
     use_cot: bool = False,
+    use_eia: bool = False,
 ) -> dict:
     """Pronostico emitido con los datos de las filas 0..i de `feat` (build_features).
 
     embargo: dias extra que se dejan sin entrenar antes de i (lo usa el backtest = horizonte).
     use_cot: el Ridge tambien usa las features de posicionamiento (requiere build_features con COT).
+    use_eia: idem con inventarios EIA (requiere build_features con eia_feats).
     """
     h = HORIZONS[horizon]
     if i + 1 < MIN_TRAIN_ROWS:
@@ -156,8 +167,11 @@ def forecast_at(
     last_train = i - h - embargo
     fwd = np.log(close[h : last_train + h + 1] / close[: last_train + 1])
     cols = list(FEATURES) + (list(cotmod.COT_FEATURES) if use_cot else [])
+    cols += list(eiamod.EIA_FEATURES) if use_eia else []
     if use_cot and "mm_net_oi" not in feat.columns:
         raise ValueError("use_cot=True pero feat no tiene features de COT")
+    if use_eia and "eia_dev" not in feat.columns:
+        raise ValueError("use_eia=True pero feat no tiene features de EIA")
     X_all = feat[cols].to_numpy()
     X = X_all[: last_train + 1]
     ok = ~np.isnan(X).any(axis=1)
@@ -272,11 +286,14 @@ def forecast_at(
         "confidence": conf,
         "status": "Validated" if gate_passed else "Experimental",
         "invalidation": invalidation,
-        "data_hash": _data_hash(feat, i, use_cot) if with_hash else None,
+        "data_hash": _data_hash(feat, i, use_cot, use_eia) if with_hash else None,
         "inputs": {
             "cot": use_cot,
             "cot_observed_at": _iso(row.get("cot_observed_at")) if use_cot else None,
             "cot_known_at": _iso(row.get("cot_known_at")) if use_cot else None,
+            "eia": use_eia,
+            "eia_observed_at": _iso(row.get("eia_observed_at")) if use_eia else None,
+            "eia_known_at": _iso(row.get("eia_known_at")) if use_eia else None,
         },
     }
     return out

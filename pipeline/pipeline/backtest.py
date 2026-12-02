@@ -26,13 +26,13 @@ SKILL_FULL = 0.05  # skill de Brier que da componente de confianza = 1
 BINS = [0.0, 0.4, 0.5, 0.6, 1.0001]
 
 
-def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool) -> pd.DataFrame:
+def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool, use_eia: bool = False) -> pd.DataFrame:
     """Un pronostico cada h dias desde t0 (ventanas de objetivo sin solape), con embargo = h."""
     h = HORIZONS[horizon]
     close = feat["close"].to_numpy()
     rows = []
     for t in range(t0, len(feat) - h, h):
-        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False, use_cot=use_cot)
+        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False, use_cot=use_cot, use_eia=use_eia)
         rows.append(
             {
                 "t": t,
@@ -49,32 +49,46 @@ def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool) -> pd.DataFr
     return pd.DataFrame(rows)
 
 
-def cot_start(feat: pd.DataFrame, horizon: str) -> int | None:
-    """Primer t en que el modelo con COT puede entrenarse (features disponibles + 250 filas)."""
-    if "mm_rank3y" not in feat.columns or feat["mm_rank3y"].notna().sum() == 0:
+def _start(feat: pd.DataFrame, horizon: str, col: str) -> int | None:
+    """Primer t en que un modelo con features extra puede entrenarse (features + 250 filas)."""
+    if col not in feat.columns or feat[col].notna().sum() == 0:
         return None
-    first = int(np.argmax(feat["mm_rank3y"].notna().to_numpy()))
+    first = int(np.argmax(feat[col].notna().to_numpy()))
     return max(MIN_TRAIN_ROWS, first + fc.WARMUP + 250 + 2 * HORIZONS[horizon] + 5)
 
 
+def cot_start(feat: pd.DataFrame, horizon: str) -> int | None:
+    return _start(feat, horizon, "mm_rank3y")
+
+
+def eia_start(feat: pd.DataFrame, horizon: str) -> int | None:
+    return _start(feat, horizon, "eia_dev_chg4w")
+
+
 def run_backtest(
-    df: pd.DataFrame, horizon: str, feat: pd.DataFrame | None = None, use_cot: bool = False
+    df: pd.DataFrame, horizon: str, feat: pd.DataFrame | None = None,
+    use_cot: bool = False, use_eia: bool = False,
 ) -> dict:
     feat = fc.build_features(df) if feat is None else feat
-    t0 = (cot_start(feat, horizon) if use_cot else MIN_TRAIN_ROWS) or MIN_TRAIN_ROWS
-    return summarize(_rows(feat, horizon, t0, use_cot))
+    t0 = MIN_TRAIN_ROWS
+    if use_cot:
+        t0 = max(t0, cot_start(feat, horizon) or 0)
+    if use_eia:
+        t0 = max(t0, eia_start(feat, horizon) or 0)
+    return summarize(_rows(feat, horizon, t0, use_cot, use_eia))
 
 
-def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
-    """Ablacion pareada: el mismo Ridge SIN y CON posicionamiento, en exactamente las mismas fechas.
+def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict:
+    """Ablacion pareada: el mismo Ridge SIN y CON una fuente extra (cot | eia), en las mismas fechas.
 
-    Se adopta el COT solo si mejora de forma convincente (Brier, t >= T_COT) y sin empeorar RMSE.
+    Se adopta solo si mejora de forma convincente (Brier, t >= T_COT) y sin empeorar RMSE.
     """
-    t0 = cot_start(feat, horizon)
+    t0 = (cot_start if source == "cot" else eia_start)(feat, horizon)
     if t0 is None:
-        return {"available": False, "adopt": False, "reasons": ["no COT data"]}
+        return {"available": False, "adopt": False, "reasons": [f"no {source.upper()} data"]}
+    kw = "use_cot" if source == "cot" else "use_eia"
     a = _rows(feat, horizon, t0, False)
-    b = _rows(feat, horizon, t0, True)
+    b = _rows(feat, horizon, t0, kw == "use_cot", kw == "use_eia")
     n = len(a)
     up = (a["real"] > 0).astype(float)
     diff = (a["p_up"] - up) ** 2 - (b["p_up"] - up) ** 2  # > 0: con COT es mejor
@@ -89,7 +103,7 @@ def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
     if t_stat < T_COT:
         reasons.append(f"improvement is not convincing (t = {t_stat:.1f}, needs {T_COT:.0f})")
     if rmse_b > rmse_a:
-        reasons.append("RMSE gets worse with positioning")
+        reasons.append(f"RMSE gets worse with {source.upper()} data")
     return {
         "available": True,
         "n": n,
@@ -105,6 +119,16 @@ def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
         "adopt": not reasons,
         "reasons": reasons,
     }
+
+
+
+
+def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
+    return compare_extra(feat, horizon, "cot")
+
+
+def compare_eia(feat: pd.DataFrame, horizon: str) -> dict:
+    return compare_extra(feat, horizon, "eia")
 
 
 def summarize(r: pd.DataFrame) -> dict:

@@ -111,6 +111,26 @@ def cot_block(cot: pd.DataFrame | None, cf: pd.DataFrame | None, cmps: dict, use
     }}
 
 
+def eia_block(kind: str, eia: pd.DataFrame | None, ef: pd.DataFrame | None, cmps: dict, used: dict) -> dict:
+    """Contexto de inventarios (EIA) + resultado de la prueba con/sin EIA por horizonte."""
+    if eia is None or ef is None:
+        return {"status": "unavailable", "kind": kind}
+    last = ef.iloc[-1]
+    hist = ef.iloc[-RANK_WEEKS:]
+    dev = None if pd.isna(last["eia_dev"]) else float(last["eia_dev"])
+    ok = hist["eia_dev"].notna()
+    return {
+        "status": "ok", "kind": kind,
+        "observed_at": pd.Timestamp(last["eia_observed_at"]).date().isoformat(),
+        "known_at": pd.Timestamp(last["eia_known_at"]).date().isoformat(),
+        "value": float(last["eia_value"]), "dev": dev,
+        "sentence": texts.inventories(kind, dev),
+        "history": {"date": [d.date().isoformat() for d in hist.loc[ok, "eia_observed_at"]],
+                    "dev": hist.loc[ok, "eia_dev"].tolist()},
+        "used_in_model": used, "ablation": cmps,
+    }
+
+
 def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
                  fcs: dict, bts: dict, fundamentals: dict | None = None) -> tuple[dict, dict]:
     """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
@@ -118,7 +138,9 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
     last, prev = float(c.iloc[-1]), float(c.iloc[-2])
     stats = market_stats(feat)
     cot = (fundamentals or {}).get("cot", {})
-    story = texts.story(cfg["name"], cfg["group"], stats, cot.get("mm_rank3y"))
+    eia = (fundamentals or {}).get("eia", {})
+    story = texts.story(cfg["name"], cfg["group"], stats, cot.get("mm_rank3y"),
+                        eia.get("sentence"))
     per_h = {}
     for h in HORIZONS:
         f = fcs[h]
