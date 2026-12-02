@@ -1,0 +1,86 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from pipeline import backtest as bt
+from pipeline import forecast as fc
+from pipeline import prices
+
+
+@pytest.fixture(scope="module")
+def df():
+    d, _ = prices.validate(prices.synthetic("soybeans"))
+    return d.iloc[:2600].reset_index(drop=True)
+
+
+def test_muestras_no_solapadas_y_resultados_observados(df):
+    res = bt.run_backtest(df, "3M")
+    assert res["n"] > 20
+    # pasos de h dias: n pronosticos entran en la ventana disponible
+    assert res["n"] == len(range(bt.MIN_TRAIN_ROWS, len(df) - 63, 63))
+    assert 0 <= res["hit_rate"] <= 1 and 0 <= res["coverage80"] <= 1
+
+
+def test_sin_fuga_en_el_backtest(df):
+    """Cambiar datos posteriores a un punto de test no cambia el pronostico de ese punto."""
+    feat = fc.build_features(df)
+    t, h = 1500, 5
+    a = fc.forecast_at(feat, t, "1W", embargo=h, with_hash=False)
+    fut = df.copy()
+    fut.loc[fut.index[t + 1 :], ["open", "high", "low", "close"]] *= 4.0
+    b = fc.forecast_at(fc.build_features(fut), t, "1W", embargo=h, with_hash=False)
+    assert a == b
+
+
+def test_embargo_reduce_el_entrenamiento(df):
+    feat = fc.build_features(df)
+    a = fc.forecast_at(feat, 1500, "1W", embargo=0, with_hash=False)
+    b = fc.forecast_at(feat, 1500, "1W", embargo=5, with_hash=False)
+    assert a["models"][2]["exp_return"] != b["models"][2]["exp_return"]
+
+
+def _fake(n=60, mu=0.0, real=None, p=0.5, pb=0.5):
+    rng = np.random.default_rng(0)
+    return pd.DataFrame({
+        "date": pd.bdate_range("2020-01-01", periods=n),
+        "mu": mu, "p_up": p, "p_base": pb,
+        "real": rng.normal(0, 0.05, n) if real is None else real,
+        "lo": 90.0, "hi": 110.0, "price_real": 100.0,
+    })
+
+
+def test_metricas_a_mano():
+    r = _fake(n=4, mu=0.01, real=np.array([0.02, -0.01, 0.03, 0.01]), p=0.6, pb=0.5)
+    r["real"] = [0.02, -0.01, 0.03, 0.01]
+    out = bt.summarize(r)
+    assert out["hit_rate"] == pytest.approx(0.75)
+    # Brier ens: aciertos (0.6-1)^2=.16 x3 ; fallo (0.6-0)^2=.36 -> media .21 ; base .25
+    assert out["brier"] == pytest.approx(0.21) and out["brier_base"] == pytest.approx(0.25)
+    assert out["brier_skill"] == pytest.approx(1 - 0.21 / 0.25)
+    assert out["mae"] == pytest.approx(np.mean([0.01, 0.02, 0.02, 0.0]))
+    assert out["coverage80"] == 1.0
+
+
+def test_compuerta_falla_con_pocas_muestras_o_sin_habilidad():
+    out = bt.summarize(_fake(n=10))
+    assert out["gate"]["passed"] is False
+    assert any("only 10" in x for x in out["gate"]["reasons"])
+
+
+def test_compuerta_pasa_con_habilidad_clara():
+    rng = np.random.default_rng(1)
+    real = rng.normal(0.0, 0.05, 400)
+    # modelo que ve el futuro (solo para probar la compuerta)
+    r = _fake(n=400, real=real)
+    r["mu"] = real * 0.5
+    r["p_up"] = np.where(real > 0, 0.7, 0.3)
+    out = bt.summarize(r)
+    assert out["gate"]["passed"], out["gate"]["reasons"]
+    assert out["skill_component"] == 1.0
+
+
+def test_calibracion_cuenta_todo():
+    r = _fake(n=50)
+    r["p_up"] = np.linspace(0.1, 0.9, 50)
+    out = bt.summarize(r)
+    assert sum(c["n"] for c in out["calibration"]) == 50

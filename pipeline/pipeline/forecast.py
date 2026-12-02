@@ -115,8 +115,13 @@ def forecast_at(
     as_of: pd.Timestamp | None = None,
     skill: float = 0.0,
     gate_passed: bool = False,
+    embargo: int = 0,
+    with_hash: bool = True,
 ) -> dict:
-    """Pronostico emitido con los datos de las filas 0..i de `feat` (build_features)."""
+    """Pronostico emitido con los datos de las filas 0..i de `feat` (build_features).
+
+    embargo: dias extra que se dejan sin entrenar antes de i (lo usa el backtest = horizonte).
+    """
     h = HORIZONS[horizon]
     if i + 1 < MIN_TRAIN_ROWS:
         raise ValueError(f"muy pocos datos para pronosticar: {i + 1} filas")
@@ -127,7 +132,7 @@ def forecast_at(
 
     close = feat["close"].to_numpy()
     # Objetivo con retorno ya observado al momento i: j + h <= i
-    last_train = i - h
+    last_train = i - h - embargo
     fwd = np.log(close[h : last_train + h + 1] / close[: last_train + 1])
     X_all = feat[list(FEATURES)].to_numpy()
     X = X_all[: last_train + 1]
@@ -240,7 +245,7 @@ def forecast_at(
         "confidence": conf,
         "status": "Validated" if gate_passed else "Experimental",
         "invalidation": invalidation,
-        "data_hash": _data_hash(feat, i),
+        "data_hash": _data_hash(feat, i) if with_hash else None,
     }
     return out
 
