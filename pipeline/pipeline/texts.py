@@ -68,8 +68,18 @@ def inventories(kind: str | None, dev: float | None) -> str | None:
     return f"{label} are {abs(dev) * 100:.0f}% {side} their 5-year seasonal average."
 
 
+CROP_LABEL = {"SOYBEANS": "soybean", "CORN": "corn", "WHEAT": "winter wheat"}
+
+
+def crop_condition(commodity: str | None, ge: float | None, fresh: bool) -> str | None:
+    """Frase sobre la condicion del cultivo (ge = fraccion bueno+excelente); solo en campaña."""
+    if commodity is None or ge is None or not fresh:
+        return None
+    return f"{ge * 100:.0f}% of the US {CROP_LABEL[commodity]} crop is rated good or excellent."
+
+
 def story(name: str, group: str, stats: dict, cot_rank: float | None = None,
-          inventory: str | None = None) -> dict:
+          inventory: str | None = None, crop: str | None = None) -> dict:
     """Bloques 'what is happening / why / risks'. stats: ret42, dist50, dist200, mom21, vol60."""
     nm = plain_name(name)
     sideways = abs(stats["ret42"]) < 0.5 * stats["vol60"] * (42**0.5)
@@ -92,6 +102,8 @@ def story(name: str, group: str, stats: dict, cot_rank: float | None = None,
         why += " " + pos
     if inventory:
         why += " " + inventory
+    if crop:
+        why += " " + crop
     return {"what": what, "why": why, "risks": GROUP_RISKS[group]}
 
 

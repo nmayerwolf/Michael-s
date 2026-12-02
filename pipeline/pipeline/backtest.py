@@ -26,13 +26,18 @@ SKILL_FULL = 0.05  # skill de Brier que da componente de confianza = 1
 BINS = [0.0, 0.4, 0.5, 0.6, 1.0001]
 
 
-def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool, use_eia: bool = False) -> pd.DataFrame:
+def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool, use_eia: bool = False,
+          use_usda: bool = False, fresh: bool = False) -> pd.DataFrame:
     """Un pronostico cada h dias desde t0 (ventanas de objetivo sin solape), con embargo = h."""
     h = HORIZONS[horizon]
     close = feat["close"].to_numpy()
     rows = []
+    ok = feat["usda_ge_chg2w"].notna().to_numpy() if fresh else None
     for t in range(t0, len(feat) - h, h):
-        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False, use_cot=use_cot, use_eia=use_eia)
+        if ok is not None and not ok[t]:
+            continue  # fuera de campaña: el modelo con USDA no pronostica (ambos lados de la ablacion saltan igual)
+        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False, use_cot=use_cot, use_eia=use_eia,
+                           use_usda=use_usda)
         rows.append(
             {
                 "t": t,
@@ -65,9 +70,21 @@ def eia_start(feat: pd.DataFrame, horizon: str) -> int | None:
     return _start(feat, horizon, "eia_dev_chg4w")
 
 
+def usda_start(feat: pd.DataFrame, horizon: str) -> int | None:
+    """Los datos de USDA solo existen en campaña: hay que juntar 250 filas validas de entrenamiento."""
+    col = "usda_ge_chg2w"
+    if col not in feat.columns or feat[col].notna().sum() < 400:
+        return None
+    valid = feat[[col, *fc.FEATURES]].notna().all(axis=1).to_numpy().copy()
+    valid[: fc.WARMUP] = False
+    cum = valid.cumsum()
+    first = int(np.argmax(cum >= 255))
+    return max(MIN_TRAIN_ROWS, first + 2 * HORIZONS[horizon] + 5)
+
+
 def run_backtest(
     df: pd.DataFrame, horizon: str, feat: pd.DataFrame | None = None,
-    use_cot: bool = False, use_eia: bool = False,
+    use_cot: bool = False, use_eia: bool = False, use_usda: bool = False,
 ) -> dict:
     feat = fc.build_features(df) if feat is None else feat
     t0 = MIN_TRAIN_ROWS
@@ -75,7 +92,9 @@ def run_backtest(
         t0 = max(t0, cot_start(feat, horizon) or 0)
     if use_eia:
         t0 = max(t0, eia_start(feat, horizon) or 0)
-    return summarize(_rows(feat, horizon, t0, use_cot, use_eia))
+    if use_usda:
+        t0 = max(t0, usda_start(feat, horizon) or 0)
+    return summarize(_rows(feat, horizon, t0, use_cot, use_eia, use_usda, fresh=use_usda))
 
 
 def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict:
@@ -83,12 +102,12 @@ def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict
 
     Se adopta solo si mejora de forma convincente (Brier, t >= T_COT) y sin empeorar RMSE.
     """
-    t0 = (cot_start if source == "cot" else eia_start)(feat, horizon)
+    t0 = {"cot": cot_start, "eia": eia_start, "usda": usda_start}[source](feat, horizon)
     if t0 is None:
         return {"available": False, "adopt": False, "reasons": [f"no {source.upper()} data"]}
-    kw = "use_cot" if source == "cot" else "use_eia"
-    a = _rows(feat, horizon, t0, False)
-    b = _rows(feat, horizon, t0, kw == "use_cot", kw == "use_eia")
+    fresh = source == "usda"
+    a = _rows(feat, horizon, t0, False, fresh=fresh)
+    b = _rows(feat, horizon, t0, source == "cot", source == "eia", source == "usda", fresh=fresh)
     n = len(a)
     up = (a["real"] > 0).astype(float)
     diff = (a["p_up"] - up) ** 2 - (b["p_up"] - up) ** 2  # > 0: con COT es mejor
@@ -129,6 +148,10 @@ def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
 
 def compare_eia(feat: pd.DataFrame, horizon: str) -> dict:
     return compare_extra(feat, horizon, "eia")
+
+
+def compare_usda(feat: pd.DataFrame, horizon: str) -> dict:
+    return compare_extra(feat, horizon, "usda")
 
 
 def summarize(r: pd.DataFrame) -> dict:

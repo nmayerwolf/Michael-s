@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline import backtest, cot, eia, export, forecast, ledger, prices
+from pipeline import backtest, cot, eia, export, forecast, ledger, prices, usda
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
 
 BACKFILL_WEEKS = 12  # solo --sample: semanas de historia con las que se inicializa el registro
@@ -79,6 +79,28 @@ def run_eia(sample: bool, only: list[str]) -> dict[str, pd.DataFrame | None]:
     return out
 
 
+def run_usda(sample: bool, only: list[str]) -> dict[str, pd.DataFrame | None]:
+    """Descarga y valida la condicion de cultivos (solo mercados con `usda`). Un fallo degrada a None, avisando."""
+    keys = [k for k in only if COMMODITIES[k].get("usda")]
+    if not sample and keys and not os.environ.get("USDA_API_KEY"):
+        print("[usda] AVISO: sin USDA_API_KEY, se sigue sin condicion de cultivos", file=sys.stderr, flush=True)
+        return dict.fromkeys(keys)
+    conn = usda.SampleUsdaConnector() if sample else usda.UsdaConnector()
+    out: dict[str, pd.DataFrame | None] = {}
+    for key in keys:
+        try:
+            df, warns = conn.validate(conn.fetch(COMMODITIES[key]["usda"]))
+        except Exception as e:  # noqa: BLE001 - NASS caida: seguir sin condicion de cultivos, avisando
+            print(f"[usda] AVISO {key}: sin condicion de cultivos hoy ({e})", file=sys.stderr, flush=True)
+            out[key] = None
+            continue
+        out[key] = df
+        print(f"[usda] {key}: {len(df)} semanas hasta {df['observed_at'].iloc[-1].date()}", flush=True)
+        for w in warns:
+            print(f"[usda] {key}: aviso: {w}", flush=True)
+    return out
+
+
 def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
     """Datos de ejemplo: pronosticos semanales pasados, calculados punto a punto (causales)."""
     n = len(feat)
@@ -89,7 +111,8 @@ def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
 
 
 def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | None], sample: bool,
-                eias: dict[str, pd.DataFrame | None] | None = None) -> None:
+                eias: dict[str, pd.DataFrame | None] | None = None,
+                usdas: dict[str, pd.DataFrame | None] | None = None) -> None:
     base = data_dir(sample)
     fc_path, out_path = base / "ledger" / "forecasts.jsonl", base / "ledger" / "outcomes.jsonl"
     seed = sample and not fc_path.exists()
@@ -99,31 +122,40 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
         cf = cot.weekly_features(cot_df) if cot_df is not None else None
         eia_df = (eias or {}).get(key)
         ef = eia.weekly_features(eia_df) if eia_df is not None else None
-        feat = forecast.build_features(df, cf, ef)
+        usda_df = (usdas or {}).get(key)
+        uf = usda.weekly_features(usda_df) if usda_df is not None else None
+        feat = forecast.build_features(df, cf, ef, uf)
         n = len(feat)
         if seed:
             _backfill_sample(fc_path, key, feat)
         fcs, bts, cmps, used = {}, {}, {}, {}
-        ecmps, eused = {}, {}
+        ecmps, eused, ucmps, uused = {}, {}, {}, {}
         for h in HORIZONS:
             # ablacion pareada: el COT entra al modelo solo si mejora de forma convincente
             cmp = backtest.compare_cot(feat, h) if cf is not None else {"available": False, "adopt": False}
             use = bool(cmp["adopt"])
             ecmp = backtest.compare_eia(feat, h) if ef is not None else {"available": False, "adopt": False}
             use_e = bool(ecmp["adopt"])
-            bt = backtest.run_backtest(df, h, feat, use_cot=use, use_eia=use_e)
+            ucmp = backtest.compare_usda(feat, h) if uf is not None else {"available": False, "adopt": False}
+            # fuera de campaña no hay dato fresco: aunque se haya adoptado, hoy no se puede usar
+            use_u = bool(ucmp["adopt"]) and bool(feat[list(usda.USDA_FEATURES)].iloc[-1].notna().all())
+            bt = backtest.run_backtest(df, h, feat, use_cot=use, use_eia=use_e, use_usda=use_u)
             f = forecast.forecast_at(feat, n - 1, h, skill=bt["skill_component"],
-                                     gate_passed=bt["gate"]["passed"], use_cot=use, use_eia=use_e)
-            ecmps[h], eused[h] = ecmp, use_e
+                                     gate_passed=bt["gate"]["passed"], use_cot=use, use_eia=use_e, use_usda=use_u)
+            ecmps[h], eused[h], ucmps[h], uused[h] = ecmp, use_e, ucmp, use_u
             ledger.add_forecast(fc_path, key, f)
             fcs[h], bts[h], cmps[h], used[h] = f, bt, cmp, use
         fund = export.cot_block(cot_df, cf, cmps, used)
+        if COMMODITIES[key].get("usda"):
+            fund["usda"] = export.usda_block(COMMODITIES[key]["usda"]["commodity"], usda_df, uf,
+                                             pd.Timestamp(fcs["1W"]["as_of"]), ucmps, uused)
         if COMMODITIES[key].get("eia"):
             fund["eia"] = export.eia_block(COMMODITIES[key]["eia"], eia_df, ef, ecmps, eused)
         markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts, fund))
         print(f"[forecast] {key}: 1W {fcs['1W']['direction']}, 3M {fcs['3M']['direction']}"
               f" | COT en modelo: {used}"
-              + (f" | EIA en modelo: {eused}" if ef is not None else ""), flush=True)
+              + (f" | EIA en modelo: {eused}" if ef is not None else "")
+              + (f" | USDA en modelo: {uused}" if uf is not None else ""), flush=True)
     new = ledger.resolve_outcomes(fc_path, out_path, dfs)
     print(f"[ledger] {len(new)} resultados nuevos", flush=True)
     errors = ledger.verify(fc_path) + ledger.verify(out_path)
@@ -144,7 +176,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         dfs = run_prices(args.sample, args.only)
-        run_markets(dfs, run_cot(args.sample, args.only), args.sample, run_eia(args.sample, args.only))
+        run_markets(dfs, run_cot(args.sample, args.only), args.sample, run_eia(args.sample, args.only),
+                    run_usda(args.sample, args.only))
     except Exception as e:  # noqa: BLE001 - fuente caida o datos invalidos: abortar, no inventar
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

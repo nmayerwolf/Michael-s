@@ -17,6 +17,7 @@ from pipeline import indicators as ind
 from pipeline import ledger, texts
 from pipeline.backtest import MIN_TESTS
 from pipeline.config import GROUPS, HORIZONS, MODEL_VERSION
+from pipeline.usda import STALE_DAYS
 
 RANK_WEEKS = 156
 SERIES_ROWS = 504  # ~2 anios de dias habiles para los graficos
@@ -131,6 +132,26 @@ def eia_block(kind: str, eia: pd.DataFrame | None, ef: pd.DataFrame | None, cmps
     }
 
 
+def usda_block(commodity: str, usda: pd.DataFrame | None, uf: pd.DataFrame | None, as_of: pd.Timestamp,
+               cmps: dict, used: dict) -> dict:
+    """Contexto de condicion de cultivos (USDA) + resultado de la prueba con/sin USDA por horizonte."""
+    if usda is None or uf is None:
+        return {"status": "unavailable", "commodity": commodity}
+    last = uf.iloc[-1]
+    fresh = (pd.Timestamp(as_of) - pd.Timestamp(last["usda_known_at"])).days <= STALE_DAYS
+    season = uf.iloc[-60:]
+    return {
+        "status": "ok", "commodity": commodity, "fresh": bool(fresh),
+        "observed_at": pd.Timestamp(last["usda_observed_at"]).date().isoformat(),
+        "known_at": pd.Timestamp(last["usda_known_at"]).date().isoformat(),
+        "ge": float(last["usda_ge"]),
+        "sentence": texts.crop_condition(commodity, float(last["usda_ge"]), fresh),
+        "history": {"date": [d.date().isoformat() for d in season["usda_observed_at"]],
+                    "ge": season["usda_ge"].tolist()},
+        "used_in_model": used, "ablation": cmps,
+    }
+
+
 def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
                  fcs: dict, bts: dict, fundamentals: dict | None = None) -> tuple[dict, dict]:
     """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
@@ -140,7 +161,7 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
     cot = (fundamentals or {}).get("cot", {})
     eia = (fundamentals or {}).get("eia", {})
     story = texts.story(cfg["name"], cfg["group"], stats, cot.get("mm_rank3y"),
-                        eia.get("sentence"))
+                        eia.get("sentence"), (fundamentals or {}).get("usda", {}).get("sentence"))
     per_h = {}
     for h in HORIZONS:
         f = fcs[h]

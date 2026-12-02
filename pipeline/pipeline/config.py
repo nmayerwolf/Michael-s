@@ -4,13 +4,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Agregar un commodity = agregar una entrada aqui (y correr el pipeline).
 # cot_code: contrato en la CFTC (Disaggregated Futures Only).
+# usda (opcional): consulta NASS de condicion de cultivos (Crop Progress).
 # eia (opcional): tipo de inventario semanal de la EIA (crude | gas).
 # sample_price: ultimo precio de la serie sintetica (solo modo --sample).
 COMMODITIES = {
     # Agricultura
-    "soybeans": {"name": "Soybeans", "group": "agriculture", "ticker": "ZS=F", "unit": "USc/bu", "sample_price": 1045.5, "cot_code": "005602"},
-    "corn": {"name": "Corn", "group": "agriculture", "ticker": "ZC=F", "unit": "USc/bu", "sample_price": 438.25, "cot_code": "002602"},
-    "wheat": {"name": "Wheat", "group": "agriculture", "ticker": "ZW=F", "unit": "USc/bu", "sample_price": 552.0, "cot_code": "001602"},
+    "soybeans": {"name": "Soybeans", "group": "agriculture", "ticker": "ZS=F", "unit": "USc/bu", "sample_price": 1045.5, "cot_code": "005602", "usda": {"commodity": "SOYBEANS", "class": "ALL CLASSES"}},
+    "corn": {"name": "Corn", "group": "agriculture", "ticker": "ZC=F", "unit": "USc/bu", "sample_price": 438.25, "cot_code": "002602", "usda": {"commodity": "CORN", "class": "ALL CLASSES"}},
+    "wheat": {"name": "Wheat", "group": "agriculture", "ticker": "ZW=F", "unit": "USc/bu", "sample_price": 552.0, "cot_code": "001602", "usda": {"commodity": "WHEAT", "class": "WINTER"}},
     # Energia
     "wti": {"name": "WTI crude oil", "group": "energy", "ticker": "CL=F", "unit": "USD/bbl", "sample_price": 62.1, "cot_code": "067651", "eia": "crude"},
     "brent": {"name": "Brent crude oil", "group": "energy", "ticker": "BZ=F", "unit": "USD/bbl", "sample_price": 66.05, "cot_code": "06765T", "eia": "crude"},
