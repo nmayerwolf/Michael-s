@@ -1,0 +1,179 @@
+// Tipos de los JSON que genera el pipeline (ver pipeline/pipeline/export.py).
+export type Direction = "bullish" | "neutral" | "bearish";
+export type HorizonKey = "1W" | "3M";
+export type Level = "Low" | "Medium" | "High";
+
+export interface Meta {
+  sample: boolean;
+  as_of: string;
+  model_version: string;
+  markets: number;
+}
+
+export interface Outlook {
+  direction: Direction;
+  confidence: Level;
+  p_up: number;
+}
+
+export interface Card {
+  id: string;
+  name: string;
+  group: string;
+  unit: string;
+  last_close: number;
+  change_pct: number;
+  last_date: string;
+  spark: number[];
+  outlook: Record<HorizonKey, Outlook>;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  blurb: string;
+  markets: Card[];
+}
+
+export interface IndexData {
+  groups: Group[];
+  headlines: { title: string; body: string }[];
+}
+
+export interface Quantile {
+  return: number;
+  price: number;
+}
+
+export interface Scenario {
+  prob_pct: number;
+}
+
+export interface ModelRow {
+  id: string;
+  name: string;
+  exp_return: number;
+  p_up: number;
+  weight: string | null;
+}
+
+export interface Forecast {
+  horizon: HorizonKey;
+  horizon_days: number;
+  last_data_date: string;
+  target_date: string;
+  last_close: number;
+  direction: Direction;
+  dead_band_pct: number;
+  p_up: number;
+  p_down: number;
+  exp_return: number;
+  exp_price: number;
+  sigma_h: number;
+  quantiles: Record<string, Quantile>;
+  range50: [number, number];
+  range80: [number, number];
+  scenarios: Record<"bull" | "base" | "bear", Scenario>;
+  touch: { level: number; prob: number };
+  models: ModelRow[];
+  ridge_drivers: { feature: string; label: string; sign: "+" | "-" }[];
+  confidence: {
+    score: number;
+    level: Level;
+    components: Record<string, number>;
+    capped_by_skill_gate: boolean;
+  };
+  status: "Experimental" | "Validated";
+  invalidation: { id: string; text: string }[];
+}
+
+export interface FanPoint {
+  t: number;
+  median: number;
+  lo50: number;
+  hi50: number;
+  lo80: number;
+  hi80: number;
+}
+
+export interface Backtest {
+  n: number;
+  hit_rate?: number;
+  hit_rate_base?: number;
+  brier?: number;
+  brier_base?: number;
+  brier_skill?: number;
+  coverage80?: number;
+  gate: { passed: boolean; reasons: string[] };
+}
+
+export interface PathInfo {
+  prob_pct: number;
+  price: number;
+  change: number;
+}
+
+export interface SimpleTexts {
+  direction_label: string;
+  banner: string;
+  happen: string;
+  reliability: string;
+  paths_note: string;
+  paths: Record<"higher" | "flat" | "lower", PathInfo>;
+  change_mind: string[];
+}
+
+export interface HorizonData {
+  forecast: Forecast;
+  fan: FanPoint[];
+  backtest: Backtest;
+  simple: SimpleTexts;
+}
+
+export interface Detail {
+  id: string;
+  name: string;
+  group: string;
+  unit: string;
+  last_close: number;
+  change_pct: number;
+  last_date: string;
+  story: { what: string; why: string; risks: string };
+  horizons: Record<HorizonKey, HorizonData>;
+  series: {
+    date: string[];
+    close: number[];
+    sma50: (number | null)[];
+    sma200: (number | null)[];
+    rsi14: (number | null)[];
+    macd_hist: (number | null)[];
+  };
+  seasonality: { week: number; mean: number; std: number; n: number }[];
+}
+
+export interface TrackRecord {
+  issued: number;
+  resolved: number;
+  beating: number;
+  pairs: number;
+  integrity: { ok: boolean; errors: string[]; lines: number; fingerprint: string; checked_on: string };
+  table: {
+    market: string;
+    market_id: string;
+    horizon: HorizonKey;
+    tested: number;
+    hit_rate: number | null;
+    hit_rate_base: number | null;
+    brier_skill: number | null;
+    status: string;
+  }[];
+  calibration: Record<HorizonKey, { bin: string; n: number; mean_pred: number; observed: number }[]>;
+  recent: {
+    issued: string;
+    market: string;
+    horizon: HorizonKey;
+    outlook: Direction;
+    p_up: number;
+    result: string;
+  }[];
+}

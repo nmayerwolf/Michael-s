@@ -1,0 +1,96 @@
+import { CalibrationChart } from "@/components/CalibrationChart";
+import { Chip } from "@/components/ui";
+import { getTrackRecord } from "@/lib/data";
+import { HORIZON_LABEL, dateShort, pctInt } from "@/lib/format";
+
+export default function TrackRecordPage() {
+  const t = getTrackRecord();
+  const ok = t.integrity.ok;
+  return (
+    <>
+      <h1 className="h1">Track record</h1>
+      <p className="lede">
+        Every forecast is saved the day it is made and is never edited or deleted. When its time is up, we compare it
+        with what happened and with a simple benchmark. Misses are included.
+      </p>
+
+      <div className="stats">
+        <div className="panel tight"><div className="small-label">Forecasts issued</div><div className="stat-n">{t.issued}</div></div>
+        <div className="panel tight"><div className="small-label">Already resolved</div><div className="stat-n">{t.resolved}</div></div>
+        <div className="panel tight">
+          <div className="small-label">Beating the benchmark</div>
+          <div className="stat-n">{t.beating} of {t.pairs}</div>
+          <div className="small-label">markets × horizons</div>
+        </div>
+        <div className="panel tight">
+          <div className="small-label">History integrity</div>
+          <div style={{ fontWeight: 600, margin: "6px 0 2px" }} className={ok ? "up" : "down"}>
+            {ok ? "✓ Verified, nothing edited" : "✗ Check failed: the history may have been altered"}
+          </div>
+          <div className="small-label">
+            Last check: {dateShort(t.integrity.checked_on)} · fingerprint {t.integrity.fingerprint}
+          </div>
+        </div>
+      </div>
+
+      <section className="panel block">
+        <h2 className="eyebrow">Results by market and horizon</h2>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Market</th><th>Horizon</th><th className="num">Tested</th>
+                <th className="num">Right direction</th><th className="num">Benchmark</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.table.map((r) => (
+                <tr key={`${r.market_id}-${r.horizon}`}>
+                  <td>{r.market}</td>
+                  <td>{HORIZON_LABEL[r.horizon]}</td>
+                  <td className="num">{r.tested}</td>
+                  <td className="num">{r.hit_rate == null ? "—" : pctInt(r.hit_rate)}</td>
+                  <td className="num">{r.hit_rate_base == null ? "—" : pctInt(r.hit_rate_base)}</td>
+                  <td><span className={`pill ${r.status.startsWith("Edge") ? "ok" : ""}`}>{r.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
+          “Benchmark” = always guessing the more common direction. Backtest numbers; live results appear as forecasts mature.
+        </p>
+      </section>
+
+      <div className="grid block">
+        <section className="panel">
+          <h2 className="eyebrow">Are our percentages honest?</h2>
+          <p className="muted" style={{ margin: "0 0 12px" }}>When we say 60%, it should happen about 60% of the time.</p>
+          <CalibrationChart data={t.calibration} />
+        </section>
+        <section className="panel">
+          <h2 className="eyebrow">Recent forecasts</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Issued</th><th>Market</th><th>Horizon</th><th>Outlook</th><th className="num">Chance of rise</th><th>Result</th></tr>
+              </thead>
+              <tbody>
+                {t.recent.map((r, i) => (
+                  <tr key={i}>
+                    <td>{dateShort(r.issued)}</td>
+                    <td>{r.market}</td>
+                    <td>{HORIZON_LABEL[r.horizon]}</td>
+                    <td><Chip direction={r.outlook} /></td>
+                    <td className="num">{pctInt(r.p_up)}</td>
+                    <td>{r.result}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}

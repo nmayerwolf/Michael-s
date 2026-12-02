@@ -1,0 +1,35 @@
+const MINUS = "−";
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function price(x: number, decimals = 2): string {
+  return x.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** Precio de niveles/rangos: sin decimales si el nivel es alto (>= 500). */
+export function level(x: number, ref: number): string {
+  return price(x, ref >= 500 ? 0 : 2);
+}
+
+export function pct(x: number, signed = true, decimals = 1): string {
+  const s = (Math.abs(x) * 100).toFixed(decimals);
+  if (!signed) return `${s}%`;
+  return x < 0 ? `${MINUS}${s}%` : `+${s}%`;
+}
+
+export function pctInt(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
+/** "2026-12-01" -> "Dec 1" (sin zonas horarias). */
+export function dateShort(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${MONTHS[m - 1]} ${d}`;
+}
+
+export function dateLong(iso: string): string {
+  return `${dateShort(iso)}, ${iso.slice(0, 4)}`;
+}
+
+export const HORIZON_LABEL = { "1W": "1 week", "3M": "3 months" } as const;
+/** Forma adjetiva: "3-month outlook". */
+export const HORIZON_ADJ = { "1W": "1-week", "3M": "3-month" } as const;
