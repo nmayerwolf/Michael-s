@@ -1,0 +1,83 @@
+# Commodity Market Intelligence (v1.0)
+
+Análisis y pronóstico experimental de 9 commodities (agricultura, energía y metales).
+Un pipeline en Python descarga precios, calcula indicadores, pronostica a 1 semana y 3 meses,
+guarda cada pronóstico en un registro que solo se anexa y genera JSON. Una web en Next.js los lee en build.
+
+> Información de mercado. No es consejo de inversión. Los pronósticos son experimentales y pueden fallar.
+
+## Correr en local
+
+Requisitos: [`uv`](https://docs.astral.sh/uv/) y Node >= 20.
+
+```bash
+# 1. Pipeline con datos de ejemplo (sin red). Genera data/sample/{prices,ledger,export}
+cd pipeline && uv run python -m pipeline.run --sample
+
+# 2. Web (usa data/export/ si existe y si no data/sample/export/, con franja "Sample data")
+cd web && npm install && npm run dev
+```
+
+Otros comandos:
+
+```bash
+cd pipeline && uv run pytest && uv run ruff check .   # tests y lint
+cd web && npm run build                                # build de producción
+cd pipeline && uv run python -m pipeline.run --only soybeans   # un solo mercado
+cd pipeline && uv run python -m pipeline.run                   # datos reales (Yahoo, necesita red)
+```
+
+Si Yahoo no responde o los datos no pasan las validaciones, el pipeline **aborta con error**: nunca inventa datos.
+
+## Estructura
+
+| Carpeta | Contenido |
+|---|---|
+| `pipeline/pipeline/` | `config` (mercados), `prices` (conectores), `indicators`, `forecast`, `backtest`, `ledger`, `texts`, `export`, `run` |
+| `pipeline/tests/` | tests de indicadores a mano, no-fuga, backtest, cadena del registro y export |
+| `web/` | Next.js (App Router) + TypeScript + ECharts; páginas estáticas |
+| `data/ledger/` | `forecasts.jsonl` y `outcomes.jsonl` (solo-anexar, hash encadenado) |
+| `data/export/` | JSON para la web (`index`, `track_record`, `commodity/<id>`) |
+| `data/sample/` | lo mismo con datos sintéticos, para desarrollar sin red |
+| `docs/mockups/` | diseño validado de las 7 pantallas |
+
+Los precios (`data/prices/`, `data/sample/prices/`) se regeneran en cada corrida y no se versionan.
+
+## Cómo funciona el workflow
+
+`.github/workflows/nightly.yml` corre de lunes a viernes a las 23:30 UTC y a mano (*Run workflow*):
+
+1. `uv run pytest`: incluye verificar la cadena de hashes de cualquier registro commiteado.
+2. `uv run python -m pipeline.run`: precios → indicadores → backtest → pronóstico → registro → resultados vencidos → JSON.
+3. Commitea `/data` si cambió. Ese commit dispara el deploy en Vercel.
+
+Para Vercel: proyecto con *Root Directory* = `web` y activada la opción de incluir archivos fuera del
+directorio raíz (la web lee `../data`).
+
+## Cómo funciona el modelo (resumen)
+
+- Objetivo: retorno logarítmico a h días hábiles (1W = 5, 3M = 63). Dirección con banda muerta de 0,25σ.
+- Media: promedio igual de caminata aleatoria, deriva histórica y Ridge sobre features técnicas. σ = promedio de volatilidad realizada 60d y EWMA.
+- Backtest walk-forward con purga y embargo igual al horizonte, sobre muestras no solapadas.
+- **Compuerta de habilidad:** si el conjunto no supera de forma convincente a las referencias simples
+  (tasa base y caminata aleatoria), el pronóstico queda "Experimental" y la confianza en "Baja".
+- Los números los producen modelos; los textos de la vista Simple salen de plantillas (`texts.py`).
+- Registro: una línea por pronóstico con `prev_hash` y `content_hash` (SHA-256). Una corrección es una línea nueva con `supersedes_id`.
+
+## Cómo agregar un mercado
+
+1. Agregar una entrada en `COMMODITIES` de `pipeline/pipeline/config.py`:
+
+   ```python
+   "soymeal": {"name": "Soybean meal", "group": "agriculture", "ticker": "ZM=F",
+               "unit": "USD/st", "sample_price": 310.0},
+   ```
+
+2. Correr el pipeline (`uv run python -m pipeline.run`). La web genera la página y la tarjeta sola.
+
+Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos de `texts.py` y `export.py`, y a `web/lib/content.ts`.
+
+## Fuera de la v1.0
+
+Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales (USDA, EIA), COT, clima,
+curva de futuros, horizontes 6M/12M y otros mercados. Precios con `yfinance` (no oficial; solo uso no comercial).
