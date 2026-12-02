@@ -81,15 +81,19 @@ def test_run_aborta_si_la_fuente_falla(monkeypatch, tmp_path):
     assert not list(tmp_path.rglob("*.parquet"))
 
 
-def test_drop_incomplete_descarta_la_barra_del_dia_en_curso():
+def test_drop_incomplete_exige_que_la_barra_se_consolide():
     df, _ = prices.validate(_df())
     ult = df["date"].iloc[-1]
-    # a las 08:19 UTC del dia siguiente a la ultima barra, la barra de "hoy" aun no cerro
-    antes, w = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=8))
-    assert len(antes) == len(df) - 1 and antes["date"].iloc[-1] < ult and w
-    # pasadas las 23:00 UTC de su fecha la barra se considera cerrada
-    despues, w2 = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=23, minutes=30))
-    assert len(despues) == len(df) and not w2
+    # a las 08:19 UTC de la fecha de la ultima barra esta en curso; a las 23:30 UTC aun no esta consolidada
+    en_curso, w = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=8))
+    assert len(en_curso) == len(df) - 1 and en_curso["date"].iloc[-1] < ult and w
+    sin_consolidar, w1 = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=23, minutes=30))
+    assert len(sin_consolidar) == len(df) - 1 and w1  # el caso que fallo: 00:45 UTC ya del dia siguiente tambien
+    tarde, w0 = prices.drop_incomplete(df, now=ult + pd.Timedelta(days=1, hours=0, minutes=45))
+    assert len(tarde) == len(df) - 1 and w0
+    # recien a las 08:00 UTC del dia siguiente la barra se acepta
+    ok, w2 = prices.drop_incomplete(df, now=ult + pd.Timedelta(days=1, hours=8))
+    assert len(ok) == len(df) and not w2
 
 
 def test_drop_incomplete_no_toca_barras_viejas():

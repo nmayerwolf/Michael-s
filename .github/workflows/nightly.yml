@@ -1,9 +1,9 @@
 name: nightly
 
-# Corre el pipeline cada noche (lun-vie, tras el cierre de EE.UU.) y a mano.
+# Corre el pipeline a las 09:00 UTC (mar-sab): procesa las barras de lun-vie ya consolidadas por Yahoo (ver prices.SETTLE_DELAY).
 on:
   schedule:
-    - cron: "30 23 * * 1-5"
+    - cron: "0 9 * * 2-6"
   workflow_dispatch:
 
 permissions:

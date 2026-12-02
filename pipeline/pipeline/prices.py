@@ -98,15 +98,18 @@ def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[
     return df, warnings
 
 
-CLOSE_HOUR_UTC = 23  # los futuros cierran ~22:00 UTC: antes de las 23:00 la barra del dia es parcial
+# Una barra diaria solo se acepta cuando Yahoo ya la consolido: a las 00:45 UTC del dia siguiente el cierre del
+# 2026-12-01 de maiz, trigo y Brent estaba en OTRO contrato (hasta 4.5% de diferencia) y a las 03:01 ya estaba
+# reescrito. Se exige que pasen 32 horas desde el inicio de la fecha de la barra (08:00 UTC del dia siguiente).
+SETTLE_DELAY = pd.Timedelta(days=1, hours=8)
 
 
 def drop_incomplete(df: pd.DataFrame, now: pd.Timestamp | None = None) -> tuple[pd.DataFrame, list[str]]:
-    """Descarta barras de un dia que aun no cerro: su 'cierre' seria un precio intradia en vivo."""
+    """Descarta barras aun no consolidadas: su 'cierre' puede ser un precio en vivo o de otro contrato."""
     now = pd.Timestamp.now("UTC").tz_localize(None) if now is None else pd.Timestamp(now)
-    done = df["date"] + pd.Timedelta(hours=CLOSE_HOUR_UTC) <= now
+    done = df["date"] + SETTLE_DELAY <= now
     n = int((~done).sum())
-    warns = [f"se descartaron {n} barras de un dia aun no cerrado"] if n else []
+    warns = [f"se descartaron {n} barras que aun no se consolidaron (Yahoo las reescribe tras el cierre)"] if n else []
     return df[done].reset_index(drop=True), warns
 
 

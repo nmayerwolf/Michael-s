@@ -92,6 +92,27 @@ def add_forecast(path: Path, market: str, forecast: dict) -> dict | None:
                          "forecast": slim(forecast)})
 
 
+REVISION_TOL = 0.001  # 0.1%: diferencias menores en el ultimo cierre se consideran ruido de redondeo
+
+
+def add_or_correct(path: Path, market: str, forecast: dict) -> tuple[str, dict | None]:
+    """Registra el pronostico; si la fuente reescribio el ultimo cierre de esa fecha, lo CORRIGE.
+
+    Devuelve (estado, linea): "new" | "same" | "corrected". Una correccion es una linea nueva con
+    `supersedes_id` (la anterior queda intacta). Se compara el ultimo cierre, que el ajuste por rolls no toca.
+    """
+    fid = forecast_id(market, forecast)
+    entries = read(path)
+    superseded = {e["supersedes_id"] for e in entries if e.get("supersedes_id")}
+    current = [e for e in entries if (e["id"] == fid or e["id"].startswith(fid + "~")) and e["id"] not in superseded]
+    if not current:
+        return "new", add_forecast(path, market, forecast)
+    old = current[-1]
+    if abs(forecast["last_close"] / old["forecast"]["last_close"] - 1) <= REVISION_TOL:
+        return "same", None
+    return "corrected", supersede(path, old["id"], market, forecast)
+
+
 def supersede(path: Path, old_id: str, market: str, forecast: dict) -> dict:
     """Correccion: linea nueva que reemplaza a `old_id` (la vieja queda intacta)."""
     ids = {e["id"] for e in read(path)}

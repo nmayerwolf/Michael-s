@@ -45,7 +45,7 @@ Los precios (`data/prices/`, `data/sample/prices/`) se regeneran en cada corrida
 
 ## Cómo funciona el workflow
 
-`.github/workflows/nightly.yml` corre de lunes a viernes a las 23:30 UTC y a mano (*Run workflow*):
+`.github/workflows/nightly.yml` corre de martes a sábado a las 09:00 UTC y a mano (*Run workflow*). Espera a que Yahoo consolide la barra del día: a las 00:45 UTC el cierre de maíz, trigo y Brent estaba en otro contrato (hasta 4,5% de diferencia) y a las 03:01 ya estaba reescrito, así que una barra solo se acepta 32 horas después del inicio de su fecha (`prices.SETTLE_DELAY`). Si aun así la fuente reescribe el último cierre de un pronóstico ya registrado (> 0,1%), el pipeline lo corrige con una línea nueva (`supersedes_id`); la anterior queda intacta:
 
 1. `uv run pytest`: incluye verificar la cadena de hashes de cualquier registro commiteado.
 2. `uv run python -m pipeline.run`: precios → indicadores → backtest → pronóstico → registro → resultados vencidos → JSON.

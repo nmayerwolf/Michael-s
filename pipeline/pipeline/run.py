@@ -144,7 +144,10 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
             f = forecast.forecast_at(feat, n - 1, h, skill=bt["skill_component"],
                                      gate_passed=bt["gate"]["passed"], use_cot=use, use_eia=use_e, use_usda=use_u)
             ecmps[h], eused[h], ucmps[h], uused[h] = ecmp, use_e, ucmp, use_u
-            ledger.add_forecast(fc_path, key, f)
+            status, _ = ledger.add_or_correct(fc_path, key, f)
+            if status == "corrected":
+                print(f"[ledger] AVISO {key} {h}: la fuente reescribio el cierre del {f['last_data_date']}; "
+                      "pronostico corregido con una linea nueva", file=sys.stderr, flush=True)
             fcs[h], bts[h], cmps[h], used[h] = f, bt, cmp, use
         fund = export.cot_block(cot_df, cf, cmps, used)
         if COMMODITIES[key].get("usda"):

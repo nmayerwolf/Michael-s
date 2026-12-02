@@ -128,3 +128,21 @@ def test_registros_versionados_en_el_repo_estan_integros():
     """Falla si alguien altera una linea vieja de cualquier registro commiteado."""
     for p in Path(ROOT / "data").rglob("ledger/*.jsonl"):
         assert ledger.verify(p) == [], p
+
+
+def test_correccion_automatica_si_la_fuente_reescribe_el_ultimo_cierre(tmp_path):
+    lg = tmp_path / "f.jsonl"
+    a = _fc(last="2024-01-05")
+    assert ledger.add_or_correct(lg, "corn", a)[0] == "new"
+    assert ledger.add_or_correct(lg, "corn", a)[0] == "same"  # idempotente
+    ruido = {**a, "last_close": a["last_close"] * 1.0005}
+    assert ledger.add_or_correct(lg, "corn", ruido)[0] == "same"  # < 0.1%: redondeo
+    antes = lg.read_text()
+    rev = {**a, "last_close": a["last_close"] * 0.97}  # reescrito -3%
+    estado, linea = ledger.add_or_correct(lg, "corn", rev)
+    assert estado == "corrected" and linea["supersedes_id"] == "corn:1W:2024-01-05"
+    assert lg.read_text().startswith(antes) and ledger.verify(lg) == []  # lo anterior intacto
+    assert ledger.add_or_correct(lg, "corn", rev)[0] == "same"  # ya corregido: no se repite
+    rev2 = {**a, "last_close": a["last_close"] * 0.9}
+    assert ledger.add_or_correct(lg, "corn", rev2)[1]["supersedes_id"] == "corn:1W:2024-01-05~2"
+    assert ledger.verify(lg) == []
