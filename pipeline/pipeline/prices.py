@@ -8,6 +8,30 @@ import pandas as pd
 COLS = ["date", "open", "high", "low", "close", "volume"]
 
 
+class YahooConnector:
+    """Conector de precios: fetch -> validate (interfaz comun para cualquier fuente)."""
+
+    name = "yahoo"
+
+    def fetch(self, ticker: str) -> pd.DataFrame:
+        return fetch_yahoo(ticker)
+
+    def validate(self, df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+        return validate(df)
+
+
+class SampleConnector:
+    """Series sinteticas reproducibles para desarrollo sin red."""
+
+    name = "sample"
+
+    def fetch(self, ticker: str) -> pd.DataFrame:
+        return synthetic(ticker)
+
+    def validate(self, df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
+        return validate(df)
+
+
 def fetch_yahoo(ticker: str) -> pd.DataFrame:
     import yfinance as yf
 
@@ -41,7 +65,9 @@ def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[
     if (jumps > 0.2).any():
         warnings.append(f"{int((jumps > 0.2).sum())} saltos diarios > 20%")
     df = df.reset_index(drop=True)
-    # El cierre se conoce al terminar el dia: lo tratamos como conocido al dia siguiente.
+    # observed_at: dia al que corresponde el dato. known_at: cuando pudimos conocerlo
+    # (el cierre se publica al terminar el dia, asi que lo tratamos como conocido al siguiente).
+    df["observed_at"] = df["date"]
     df["known_at"] = df["date"] + pd.Timedelta(days=1)
     return df, warnings
 
@@ -51,7 +77,7 @@ def synthetic(name: str, end: str = "2026-12-01") -> pd.DataFrame:
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     dates = pd.bdate_range("2000-01-03", end)
     n = len(dates)
-    doy = dates.dayofyear.to_numpy()
+    doy = dates.day_of_year.to_numpy()
     seasonal = 0.0002 * np.sin(2 * np.pi * doy / 365.25)
     ret = rng.normal(0.0, 0.014, n) + seasonal
     close = 500.0 * np.exp(np.cumsum(ret))
