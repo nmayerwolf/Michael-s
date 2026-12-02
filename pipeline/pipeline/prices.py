@@ -33,12 +33,30 @@ class SampleConnector:
         return validate(df)
 
 
+YAHOO_TIMEOUT = 30  # segundos por intento
+YAHOO_RETRIES = 3
+
+
 def fetch_yahoo(ticker: str) -> pd.DataFrame:
+    """Descarga con timeout y reintentos acotados: si Yahoo no responde, falla (no se inventa)."""
+    import time
+
     import yfinance as yf
 
-    df = yf.download(ticker, period="max", interval="1d", auto_adjust=False, progress=False)
-    if df is None or df.empty:
-        raise RuntimeError(f"Yahoo no devolvio datos para {ticker}")
+    last: Exception | None = None
+    for attempt in range(1, YAHOO_RETRIES + 1):
+        try:
+            df = yf.download(ticker, period="max", interval="1d", auto_adjust=False,
+                             progress=False, timeout=YAHOO_TIMEOUT, threads=False)
+            if df is not None and not df.empty:
+                break
+            last = RuntimeError("respuesta vacia")
+        except Exception as e:  # noqa: BLE001 - red/limite de tasa: reintentar y luego fallar
+            last = e
+        if attempt < YAHOO_RETRIES:
+            time.sleep(5 * attempt)
+    else:
+        raise RuntimeError(f"Yahoo no devolvio datos para {ticker} tras {YAHOO_RETRIES} intentos: {last}")
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
     df = df.reset_index()
