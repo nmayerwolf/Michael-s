@@ -17,6 +17,7 @@ import pandas as pd
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
 
+from pipeline import cot as cotmod
 from pipeline import indicators as ind
 from pipeline.config import DEAD_BAND, HORIZONS, MIN_TRAIN_ROWS, MODEL_VERSION, QUANTILES, WARMUP
 
@@ -37,8 +38,15 @@ FEATURES = {
 }
 
 
-def build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Indicadores + features del modelo. Todas causales (ver tests)."""
+LABELS = {**FEATURES, **cotmod.COT_FEATURES}
+
+
+def build_features(df: pd.DataFrame, cot_feats: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Indicadores + features del modelo. Todas causales (ver tests).
+
+    cot_feats: features semanales de COT (cot.weekly_features). Se alinean por known_at: cada fila
+    de precios solo ve reportes cuya publicacion (conservadora) ya habia ocurrido.
+    """
     out = ind.add_indicators(df)
     c = out["close"]
     out["mom5"] = np.log(c / c.shift(5))
@@ -49,7 +57,13 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     out["rsi"] = out["rsi14"] / 100
     out["macd"] = out["macd_hist"] / c
     out["atr"] = out["atr14"] / c
+    if cot_feats is not None:
+        out = pd.concat([out, cotmod.align(out, cot_feats)], axis=1)
     return out
+
+
+def _iso(x) -> str | None:
+    return None if x is None or pd.isna(x) else pd.Timestamp(x).date().isoformat()
 
 
 def _round_level(price: float, min_level: float) -> float:
@@ -58,10 +72,15 @@ def _round_level(price: float, min_level: float) -> float:
     return math.ceil(min_level / step) * step
 
 
-def _data_hash(df: pd.DataFrame, i: int) -> str:
+def _data_hash(df: pd.DataFrame, i: int, use_cot: bool = False) -> str:
+    """Hash de la instantanea de datos usada: precios y, si el modelo los usa, los reportes COT."""
     h = hashlib.sha256()
     for d, c in zip(df["date"].iloc[: i + 1], df["close"].iloc[: i + 1], strict=True):
         h.update(f"{pd.Timestamp(d).date()}:{c:.6f}\n".encode())
+    if use_cot:
+        cols = ["cot_observed_at", *cotmod.COT_FEATURES]
+        for row in df[cols].iloc[: i + 1].drop_duplicates().itertuples(index=False):
+            h.update(("cot:" + ":".join(f"{v}" for v in row) + "\n").encode())
     return h.hexdigest()
 
 
@@ -117,10 +136,12 @@ def forecast_at(
     gate_passed: bool = False,
     embargo: int = 0,
     with_hash: bool = True,
+    use_cot: bool = False,
 ) -> dict:
     """Pronostico emitido con los datos de las filas 0..i de `feat` (build_features).
 
     embargo: dias extra que se dejan sin entrenar antes de i (lo usa el backtest = horizonte).
+    use_cot: el Ridge tambien usa las features de posicionamiento (requiere build_features con COT).
     """
     h = HORIZONS[horizon]
     if i + 1 < MIN_TRAIN_ROWS:
@@ -134,10 +155,17 @@ def forecast_at(
     # Objetivo con retorno ya observado al momento i: j + h <= i
     last_train = i - h - embargo
     fwd = np.log(close[h : last_train + h + 1] / close[: last_train + 1])
-    X_all = feat[list(FEATURES)].to_numpy()
+    cols = list(FEATURES) + (list(cotmod.COT_FEATURES) if use_cot else [])
+    if use_cot and "mm_net_oi" not in feat.columns:
+        raise ValueError("use_cot=True pero feat no tiene features de COT")
+    X_all = feat[cols].to_numpy()
     X = X_all[: last_train + 1]
     ok = ~np.isnan(X).any(axis=1)
     ok[:WARMUP] = False
+    # tasa base: siempre sobre las filas validas de solo precios (misma referencia con o sin COT)
+    okp = ~np.isnan(feat[list(FEATURES)].to_numpy()[: last_train + 1]).any(axis=1)
+    okp[:WARMUP] = False
+    base_rate = float((fwd[okp] > 0).mean())
     X, y = X[ok], fwd[ok]
     if len(y) < 250:
         raise ValueError("muy pocas observaciones de entrenamiento")
@@ -188,9 +216,9 @@ def forecast_at(
     # factores principales del Ridge (coeficientes sobre features estandarizadas)
     contrib = ridge.coef_ * scaler.transform(x_now)[0]
     top = np.argsort(-np.abs(contrib))[:3]
-    names = list(FEATURES)
+    names = cols
     drivers = [
-        {"feature": names[k], "label": FEATURES[names[k]], "sign": "+" if contrib[k] > 0 else "-"}
+        {"feature": names[k], "label": LABELS[names[k]], "sign": "+" if contrib[k] > 0 else "-"}
         for k in top
     ]
 
@@ -216,7 +244,6 @@ def forecast_at(
          "p_up": N.cdf(mu["ridge"] / sigma_h), "weight": "1/3"},
         {"id": "ensemble", "name": "Ensemble", "exp_return": mu_e, "p_up": p_up, "weight": None},
     ]
-    base_rate = float((y > 0).mean())
 
     out = {
         "model_version": MODEL_VERSION,
@@ -245,7 +272,12 @@ def forecast_at(
         "confidence": conf,
         "status": "Validated" if gate_passed else "Experimental",
         "invalidation": invalidation,
-        "data_hash": _data_hash(feat, i) if with_hash else None,
+        "data_hash": _data_hash(feat, i, use_cot) if with_hash else None,
+        "inputs": {
+            "cot": use_cot,
+            "cot_observed_at": _iso(row.get("cot_observed_at")) if use_cot else None,
+            "cot_known_at": _iso(row.get("cot_known_at")) if use_cot else None,
+        },
     }
     return out
 

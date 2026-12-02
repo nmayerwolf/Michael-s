@@ -21,32 +21,90 @@ from pipeline.config import HORIZONS, MIN_TRAIN_ROWS
 
 MIN_TESTS = 30
 T_MIN = 2.0
+T_COT = 3.0  # umbral mas estricto para adoptar COT: son 18 comparaciones (9 mercados x 2 horizontes)
 SKILL_FULL = 0.05  # skill de Brier que da componente de confianza = 1
 BINS = [0.0, 0.4, 0.5, 0.6, 1.0001]
 
 
-def run_backtest(df: pd.DataFrame, horizon: str, feat: pd.DataFrame | None = None) -> dict:
+def _rows(feat: pd.DataFrame, horizon: str, t0: int, use_cot: bool) -> pd.DataFrame:
+    """Un pronostico cada h dias desde t0 (ventanas de objetivo sin solape), con embargo = h."""
     h = HORIZONS[horizon]
-    feat = fc.build_features(df) if feat is None else feat
     close = feat["close"].to_numpy()
-    n = len(feat)
     rows = []
-    for t in range(MIN_TRAIN_ROWS, n - h, h):  # pasos de h: ventanas de objetivo sin solape
-        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False)
-        real = math.log(close[t + h] / close[t])
+    for t in range(t0, len(feat) - h, h):
+        f = fc.forecast_at(feat, t, horizon, embargo=h, with_hash=False, use_cot=use_cot)
         rows.append(
             {
+                "t": t,
                 "date": pd.Timestamp(feat["date"].iloc[t]),
                 "mu": f["exp_log_return"],
                 "p_up": f["p_up"],
                 "p_base": f["base_rate_up"],
-                "real": real,
+                "real": math.log(close[t + h] / close[t]),
                 "lo": f["range80"][0],
                 "hi": f["range80"][1],
                 "price_real": close[t + h],
             }
         )
-    return summarize(pd.DataFrame(rows))
+    return pd.DataFrame(rows)
+
+
+def cot_start(feat: pd.DataFrame, horizon: str) -> int | None:
+    """Primer t en que el modelo con COT puede entrenarse (features disponibles + 250 filas)."""
+    if "mm_rank3y" not in feat.columns or feat["mm_rank3y"].notna().sum() == 0:
+        return None
+    first = int(np.argmax(feat["mm_rank3y"].notna().to_numpy()))
+    return max(MIN_TRAIN_ROWS, first + fc.WARMUP + 250 + 2 * HORIZONS[horizon] + 5)
+
+
+def run_backtest(
+    df: pd.DataFrame, horizon: str, feat: pd.DataFrame | None = None, use_cot: bool = False
+) -> dict:
+    feat = fc.build_features(df) if feat is None else feat
+    t0 = (cot_start(feat, horizon) if use_cot else MIN_TRAIN_ROWS) or MIN_TRAIN_ROWS
+    return summarize(_rows(feat, horizon, t0, use_cot))
+
+
+def compare_cot(feat: pd.DataFrame, horizon: str) -> dict:
+    """Ablacion pareada: el mismo Ridge SIN y CON posicionamiento, en exactamente las mismas fechas.
+
+    Se adopta el COT solo si mejora de forma convincente (Brier, t >= T_COT) y sin empeorar RMSE.
+    """
+    t0 = cot_start(feat, horizon)
+    if t0 is None:
+        return {"available": False, "adopt": False, "reasons": ["no COT data"]}
+    a = _rows(feat, horizon, t0, False)
+    b = _rows(feat, horizon, t0, True)
+    n = len(a)
+    up = (a["real"] > 0).astype(float)
+    diff = (a["p_up"] - up) ** 2 - (b["p_up"] - up) ** 2  # > 0: con COT es mejor
+    se = diff.std(ddof=1) / math.sqrt(n) if n > 1 else float("nan")
+    t_stat = float(diff.mean() / se) if se and se > 0 else 0.0
+    rmse_a = float(np.sqrt((a["mu"] - a["real"]).pow(2).mean()))
+    rmse_b = float(np.sqrt((b["mu"] - b["real"]).pow(2).mean()))
+    brier_a, brier_b = float(((a["p_up"] - up) ** 2).mean()), float(((b["p_up"] - up) ** 2).mean())
+    reasons = []
+    if n < MIN_TESTS:
+        reasons.append(f"only {n} forecasts tested (minimum {MIN_TESTS})")
+    if t_stat < T_COT:
+        reasons.append(f"improvement is not convincing (t = {t_stat:.1f}, needs {T_COT:.0f})")
+    if rmse_b > rmse_a:
+        reasons.append("RMSE gets worse with positioning")
+    return {
+        "available": True,
+        "n": n,
+        "first_date": a["date"].iloc[0].date().isoformat(),
+        "brier_without": brier_a,
+        "brier_with": brier_b,
+        "brier_change": (brier_a - brier_b) / brier_a,  # > 0: mejora relativa con COT
+        "t_stat": t_stat,
+        "rmse_without": rmse_a,
+        "rmse_with": rmse_b,
+        "hit_without": float(((a["mu"] > 0) == (a["real"] > 0)).mean()),
+        "hit_with": float(((b["mu"] > 0) == (b["real"] > 0)).mean()),
+        "adopt": not reasons,
+        "reasons": reasons,
+    }
 
 
 def summarize(r: pd.DataFrame) -> dict:

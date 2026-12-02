@@ -123,3 +123,52 @@ def test_nivel_redondo():
 def test_pct_ints_suman_100():
     assert sum(fc._pct_ints(0.333, 0.333, 0.334)) == 100
     assert fc._pct_ints(0.5, 0.25, 0.25) == [50, 25, 25]
+
+
+# ---------- posicionamiento (COT) ----------
+from pipeline import cot as cotmod
+
+
+def _cot_feat(name="soybeans"):
+    v, _ = cotmod.validate(cotmod.synthetic_cot(name))
+    return cotmod.weekly_features(v)
+
+
+def test_inputs_declaran_si_se_uso_cot(df):
+    feat = fc.build_features(df, _cot_feat())
+    i = len(feat) - 1
+    sin = fc.forecast_at(feat, i, "1W")
+    con = fc.forecast_at(feat, i, "1W", use_cot=True)
+    assert sin["inputs"] == {"cot": False, "cot_observed_at": None, "cot_known_at": None}
+    assert con["inputs"]["cot"] is True and con["inputs"]["cot_observed_at"]
+    # el COT solo toca el Ridge: la tasa base y sigma no cambian, y el hash si (otro insumo)
+    assert con["base_rate_up"] == sin["base_rate_up"] and con["sigma_h"] == sin["sigma_h"]
+    assert con["data_hash"] != sin["data_hash"]
+    assert con["models"][2]["exp_return"] != sin["models"][2]["exp_return"]
+
+
+def test_hash_sin_cot_no_depende_del_posicionamiento(df):
+    f0 = fc.forecast_at(fc.build_features(df), len(df) - 1, "1W")["data_hash"]
+    f1 = fc.forecast_at(fc.build_features(df, _cot_feat()), len(df) - 1, "1W")["data_hash"]
+    assert f0 == f1
+
+
+def test_sin_fuga_cambiar_cot_futuro_no_cambia_el_pronostico():
+    d, _ = prices.validate(prices.synthetic("soybeans"))
+    d = d.iloc[:4200].reset_index(drop=True)  # hasta ~2016
+    i = 3500
+    raw = cotmod.synthetic_cot("soybeans")
+    base = fc.forecast_at(fc.build_features(d, cotmod.weekly_features(cotmod.validate(raw)[0])), i, "3M", use_cot=True)
+    corte = d["known_at"].iloc[i]
+    raw2 = raw.copy()
+    fut = pd.to_datetime(raw2["report_date_as_yyyy_mm_dd"]) + pd.Timedelta(days=cotmod.LAG_DAYS) > corte
+    assert fut.sum() > 50
+    for c in ("m_money_positions_long_all", "m_money_positions_short_all"):
+        raw2.loc[fut, c] = raw2.loc[fut, c] * 5
+    mod = fc.forecast_at(fc.build_features(d, cotmod.weekly_features(cotmod.validate(raw2)[0])), i, "3M", use_cot=True)
+    assert mod == base
+
+
+def test_use_cot_sin_features_falla(df):
+    with pytest.raises(ValueError):
+        fc.forecast_at(fc.build_features(df), len(df) - 1, "1W", use_cot=True)

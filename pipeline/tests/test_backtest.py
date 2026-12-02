@@ -84,3 +84,37 @@ def test_calibracion_cuenta_todo():
     r["p_up"] = np.linspace(0.1, 0.9, 50)
     out = bt.summarize(r)
     assert sum(c["n"] for c in out["calibration"]) == 50
+
+
+# ---------- ablacion con COT ----------
+@pytest.fixture(scope="module")
+def feat_cot():
+    from pipeline import cot as cotmod
+
+    d, _ = prices.validate(prices.synthetic("soybeans"))
+    v, _ = cotmod.validate(cotmod.synthetic_cot("soybeans"))
+    return fc.build_features(d, cotmod.weekly_features(v))
+
+
+def test_ablacion_usa_exactamente_las_mismas_fechas(feat_cot):
+    a = bt._rows(feat_cot, "3M", bt.cot_start(feat_cot, "3M"), False)
+    b = bt._rows(feat_cot, "3M", bt.cot_start(feat_cot, "3M"), True)
+    assert a["t"].tolist() == b["t"].tolist() and a["real"].tolist() == b["real"].tolist()
+    assert a["p_base"].tolist() == b["p_base"].tolist()  # misma referencia
+
+
+def test_ablacion_con_posicionamiento_sintetico_no_se_adopta(feat_cot):
+    r = bt.compare_cot(feat_cot, "3M")
+    assert r["available"] and r["n"] >= 20
+    assert r["adopt"] is False and r["reasons"]  # los datos sinteticos no tienen senal
+
+
+def test_ablacion_sin_cot_no_disponible():
+    d, _ = prices.validate(prices.synthetic("x"))
+    assert bt.compare_cot(fc.build_features(d.iloc[:2000]), "3M")["available"] is False
+
+
+def test_cot_start_respeta_entrenamiento_minimo(feat_cot):
+    t0 = bt.cot_start(feat_cot, "1W")
+    first = int(feat_cot["mm_rank3y"].notna().to_numpy().argmax())
+    assert t0 >= first + fc.WARMUP + 250

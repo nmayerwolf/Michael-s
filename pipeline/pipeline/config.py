@@ -24,7 +24,7 @@ GROUPS = ["agriculture", "energy", "metals"]
 # Horizontes en dias habiles.
 HORIZONS = {"1W": 5, "3M": 63}
 
-MODEL_VERSION = "v1.0.0"
+MODEL_VERSION = "v1.1.0"
 MIN_TRAIN_ROWS = 750
 WARMUP = 200  # filas iniciales sin indicadores completos (SMA 200)
 DEAD_BAND = 0.25  # neutral si |retorno esperado| < DEAD_BAND * sigma del horizonte

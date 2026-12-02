@@ -17,7 +17,7 @@ def _fc(h="1W", last="2024-01-05", target="2024-01-12", price=100.0):
         "exp_return": 0.01, "exp_price": 101.0, "sigma_h": 0.02,
         "quantiles": {"50": {"return": 0.01, "price": 101.0}}, "range80": [98.0, 104.0],
         "scenarios": {}, "touch": {"level": 103.0, "prob": 0.2}, "status": "Experimental",
-        "data_hash": "x",
+        "data_hash": "x", "inputs": {"cot": False, "cot_observed_at": None, "cot_known_at": None},
     }
 
 

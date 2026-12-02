@@ -20,7 +20,7 @@ GENESIS = "0" * 64
 SLIM_KEYS = [
     "model_version", "horizon", "horizon_days", "as_of", "last_data_date", "target_date",
     "last_close", "direction", "p_up", "p_down", "exp_log_return", "exp_return", "exp_price",
-    "sigma_h", "quantiles", "range80", "scenarios", "touch", "status", "data_hash",
+    "sigma_h", "quantiles", "range80", "scenarios", "touch", "status", "data_hash", "inputs",
 ]
 
 
