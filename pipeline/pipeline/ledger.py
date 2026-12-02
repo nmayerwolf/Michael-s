@@ -122,7 +122,12 @@ def resolve_outcomes(fc_path: Path, out_path: Path, prices: dict[str, pd.DataFra
             continue  # aun no vence (o aun no hay dato)
         row = after.iloc[0]
         window = df[(dates > pd.Timestamp(f["last_data_date"])) & (dates <= row["date"])]
-        real = math.log(row["close"] / f["last_close"])
+        # Retorno con la serie ya ajustada por cambios de contrato (cociente entre dos fechas del mismo df):
+        # sin rolls entre medio equivale a close / last_close; con roll, no cuenta el salto del contrato.
+        issue = df[dates == pd.Timestamp(f["last_data_date"])]
+        scale = f["last_close"] / float(issue["close"].iloc[0]) if len(issue) else 1.0
+        real = math.log(row["close"] * scale / f["last_close"])
+        realized_close = float(row["close"]) * scale
         band = DEAD_BAND * f["sigma_h"]
         realized_dir = "bullish" if real > band else "bearish" if real < -band else "neutral"
         out = append(out_path, {
@@ -130,11 +135,11 @@ def resolve_outcomes(fc_path: Path, out_path: Path, prices: dict[str, pd.DataFra
             "market": e["market"], "horizon": e["horizon"],
             "resolved_on": pd.Timestamp(row["date"]).date().isoformat(),
             "target_date": f["target_date"],
-            "realized_close": float(row["close"]), "realized_log_return": real,
+            "realized_close": realized_close, "realized_log_return": real,
             "predicted_direction": f["direction"], "realized_direction": realized_dir,
             "direction_hit": f["direction"] == realized_dir,
-            "in_range80": bool(f["range80"][0] <= row["close"] <= f["range80"][1]),
-            "touched_level": bool(float(window["high"].max()) >= f["touch"]["level"]),
+            "in_range80": bool(f["range80"][0] <= realized_close <= f["range80"][1]),
+            "touched_level": bool(float(window["high"].max()) * scale >= f["touch"]["level"]),
         })
         new.append(out)
     return new

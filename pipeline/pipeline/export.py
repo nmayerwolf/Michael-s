@@ -153,10 +153,13 @@ def usda_block(commodity: str, usda: pd.DataFrame | None, uf: pd.DataFrame | Non
 
 
 def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
-                 fcs: dict, bts: dict, fundamentals: dict | None = None) -> tuple[dict, dict]:
+                 fcs: dict, bts: dict, fundamentals: dict | None = None,
+                 price_adjustment: dict | None = None) -> tuple[dict, dict]:
     """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
     c = df["close"]
     last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    if "close_raw" in df.columns:  # variacion del dia tal como cotiza (incluye el salto de contrato, si lo hay)
+        prev = float(df["close_raw"].iloc[-2])
     stats = market_stats(feat)
     cot = (fundamentals or {}).get("cot", {})
     eia = (fundamentals or {}).get("eia", {})
@@ -179,6 +182,8 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
     }
     detail = {**head, "story": story, "horizons": per_h, "series": series,
               "seasonality": ind.seasonality(df), "fundamentals": fundamentals or {"cot": {"status": "unavailable"}}}
+    if price_adjustment:  # serie historica ajustada por cambios de contrato (ver rolls.py)
+        detail["price_adjustment"] = price_adjustment
     summary = {
         **head, "spark": [float(x) for x in c.iloc[-SPARK_ROWS:]],
         "outlook": {h: {"direction": fcs[h]["direction"],

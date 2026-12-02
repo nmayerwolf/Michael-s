@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline import backtest, cot, eia, export, forecast, ledger, prices, usda
+from pipeline import backtest, cot, eia, export, forecast, ledger, prices, rolls, usda
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
 
 BACKFILL_WEEKS = 12  # solo --sample: semanas de historia con las que se inicializa el registro
@@ -30,7 +30,8 @@ def run_prices(sample: bool, only: list[str]) -> dict[str, pd.DataFrame]:
         df, warns = conn.validate(raw)
         if not sample:  # solo datos reales: nunca registrar un pronostico con una barra parcial
             df, w2 = prices.drop_incomplete(df)
-            warns += w2
+            df, w3 = rolls.neutralize(df, c.get("roll"))
+            warns += w2 + w3
         prices.save(df, out_dir / f"{key}.parquet")
         dfs[key] = df
         print(f"[prices] {key}: {len(df)} filas hasta {df['date'].iloc[-1].date()}", flush=True)
@@ -151,7 +152,9 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
                                              pd.Timestamp(fcs["1W"]["as_of"]), ucmps, uused)
         if COMMODITIES[key].get("eia"):
             fund["eia"] = export.eia_block(COMMODITIES[key]["eia"], eia_df, ef, ecmps, eused)
-        markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts, fund))
+        rule = COMMODITIES[key].get("roll")
+        adj = {"rolls": len(rolls.roll_days(rule, df["date"]))} if rule and not sample else None
+        markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts, fund, adj))
         print(f"[forecast] {key}: 1W {fcs['1W']['direction']}, 3M {fcs['3M']['direction']}"
               f" | COT en modelo: {used}"
               + (f" | EIA en modelo: {eused}" if ef is not None else "")
