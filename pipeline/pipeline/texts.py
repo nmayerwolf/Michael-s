@@ -142,7 +142,7 @@ def overview(markets: list[dict]) -> list[dict]:
     else:
         out.append({
             "title": "No market has a strong outlook today",
-            "body": f"All {len(rows)} 3-month views are neutral. That is a valid result, not missing data.",
+            "body": f"All {len(rows)} of the 3-month views are neutral. That is a valid result, not missing data.",
         })
     passed = sum(1 for m in markets for h in ("1W", "3M") if m["backtest"][h]["gate"]["passed"])
     total = len(markets) * 2
