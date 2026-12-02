@@ -81,17 +81,17 @@ Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos d
 
 - **COT (CFTC)**: posicionamiento semanal de fondos por mercado (`pipeline/pipeline/cot.py`, API pública sin clave).
   Se muestra en la vista Profesional y una frase en la Simple. El Ridge solo lo usa si una ablación pareada
-  (mismas fechas, con vs sin COT) lo mejora de forma convincente (t >= 3); si no, queda como contexto.
+  (mismas fechas, con vs sin COT) lo mejora de forma convincente (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)); si no, queda como contexto.
   Cada reporte se considera conocido 7 días después del martes que describe (nunca antes de publicarse).
   Si la CFTC no responde, la corrida sigue con solo precios y avisa; el registro anota en `inputs` qué insumos usó.
 - **Inventarios (EIA)**: crudo de EE.UU. (WTI, Brent) y gas almacenado (natgas) en `pipeline/pipeline/eia.py`.
   Necesita una clave gratuita (https://www.eia.gov/opendata/) en la variable `EIA_API_KEY`; en GitHub va como
   secreto del repositorio (nunca en el código). Mismo criterio que el COT: contexto en la web y feature del Ridge solo si
-  la ablación pareada lo mejora (t >= 3). Cada dato se considera conocido 7 días después del viernes que describe.
+  la ablación pareada lo mejora (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)). Cada dato se considera conocido 7 días después del viernes que describe.
   Sin clave o si la EIA falla, la corrida sigue sin inventarios y avisa.
 - **Condición de cultivos (USDA NASS)**: % de soja, maíz y trigo de invierno en estado bueno o excelente (`pipeline/pipeline/usda.py`).
   Clave gratuita en `USDA_API_KEY` (secreto de GitHub). Solo hay dato en campaña; fuera de ella queda como contexto vencido.
-  Mismo criterio de ablación (t >= 3). Cada dato se considera conocido 3 días después del domingo que describe.
+  Mismo criterio de ablación (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)). Cada dato se considera conocido 3 días después del domingo que describe.
 - Para agregar un mercado a estas fuentes: campos `cot_code`, `eia` (`crude` | `gas`) y `usda` (`commodity`, `class`) en `config.py`.
 
 ## Cambios de contrato (roll) en series continuas

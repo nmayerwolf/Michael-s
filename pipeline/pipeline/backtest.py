@@ -12,16 +12,32 @@ confianza limitada a "Baja".
 """
 import math
 from itertools import pairwise
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
 
 from pipeline import forecast as fc
-from pipeline.config import HORIZONS, MIN_TRAIN_ROWS
+from pipeline.config import COMMODITIES, HORIZONS, MIN_TRAIN_ROWS
 
 MIN_TESTS = 30
 T_MIN = 2.0
-T_COT = 3.0  # umbral mas estricto para adoptar COT: son 18 comparaciones (9 mercados x 2 horizontes)
+ALPHA = 0.05  # nivel de significancia (una cola: la fuente extra MEJORA) antes de corregir
+
+
+def n_tests() -> int:
+    """Comparaciones con/sin fuente extra por corrida completa: COT en todos, EIA y USDA donde aplican."""
+    return sum(len(HORIZONS) * (1 + bool(c.get("eia")) + bool(c.get("usda"))) for c in COMMODITIES.values())
+
+
+def t_needed(n: int) -> float:
+    """Umbral de t con correccion de Bonferroni (alpha / n_tests, cantidad fija: no depende de --only).
+
+    Cuantil normal con la correccion de Cornish-Fisher por grados de libertad (n - 1); es la regla que
+    reemplaza al t >= 3 fijo: con pocas muestras el umbral sube solo.
+    """
+    z = NormalDist().inv_cdf(1 - ALPHA / n_tests())
+    return z + (z**3 + z) / (4 * max(n - 1, 1))
 SKILL_FULL = 0.05  # skill de Brier que da componente de confianza = 1
 BINS = [0.0, 0.4, 0.5, 0.6, 1.0001]
 
@@ -100,7 +116,8 @@ def run_backtest(
 def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict:
     """Ablacion pareada: el mismo Ridge SIN y CON una fuente extra (cot | eia), en las mismas fechas.
 
-    Se adopta solo si mejora de forma convincente (Brier, t >= T_COT) y sin empeorar RMSE.
+    Se adopta solo si mejora de forma convincente (Brier, t >= t_needed(n): Bonferroni sobre todas las
+    comparaciones de la corrida) y sin empeorar RMSE.
     """
     t0 = {"cot": cot_start, "eia": eia_start, "usda": usda_start}[source](feat, horizon)
     if t0 is None:
@@ -119,8 +136,12 @@ def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict
     reasons = []
     if n < MIN_TESTS:
         reasons.append(f"only {n} forecasts tested (minimum {MIN_TESTS})")
-    if t_stat < T_COT:
-        reasons.append(f"improvement is not convincing (t = {t_stat:.1f}, needs {T_COT:.0f})")
+    need = t_needed(n)
+    if t_stat < need:
+        reasons.append(
+            f"improvement is not convincing after correcting for {n_tests()} comparisons "
+            f"(t = {t_stat:.1f}, needs {need:.1f})"
+        )
     if rmse_b > rmse_a:
         reasons.append(f"RMSE gets worse with {source.upper()} data")
     return {
@@ -131,6 +152,7 @@ def compare_extra(feat: pd.DataFrame, horizon: str, source: str = "cot") -> dict
         "brier_with": brier_b,
         "brier_change": (brier_a - brier_b) / brier_a,  # > 0: mejora relativa con COT
         "t_stat": t_stat,
+        "t_needed": need,
         "rmse_without": rmse_a,
         "rmse_with": rmse_b,
         "hit_without": float(((a["mu"] > 0) == (a["real"] > 0)).mean()),

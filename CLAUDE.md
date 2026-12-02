@@ -19,14 +19,14 @@ Referencias (solo lectura, no se editan):
   En la vista Profesional queda la caja "Coming next" con esos temas.
 - v1.1 (en curso, por pedido explícito): fundamentales por fuente. **COT de la CFTC ya incluido** (`pipeline/cot.py`):
   contexto en la web (Profesional y una frase en Simple) y candidato a feature del Ridge. Solo entra al modelo si una ablación pareada
-  (mismas fechas, con vs sin COT) lo mejora con t >= 3; si no, queda como contexto. `known_at` = martes del reporte + 7 días
+  (mismas fechas, con vs sin COT) lo mejora con t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras); si no, queda como contexto. `known_at` = martes del reporte + 7 días
   (conservador: feriados corren la publicación). Si la CFTC falla se sigue con solo precios y se avisa; `inputs` en el registro dice qué se usó.
   **EIA incluido** (`pipeline/eia.py`, clave gratuita en `EIA_API_KEY`, secreto de GitHub): inventarios semanales de crudo de EE.UU. (WTI, Brent) y gas almacenado (natgas);
-  desvio vs el promedio estacional de 5 años como contexto en la web y candidato a feature del Ridge, con la misma ablación pareada (t >= 3).
+  desvio vs el promedio estacional de 5 años como contexto en la web y candidato a feature del Ridge, con la misma ablación pareada (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)).
   `known_at` = viernes de la semana + 7 días. Sin clave o si la EIA falla se sigue sin inventarios y se avisa.
   **USDA incluido** (`pipeline/usda.py`, clave gratuita de NASS QuickStats en `USDA_API_KEY`): condición de cultivos (% bueno + excelente, Crop Progress nacional) de soja, maíz y trigo de invierno.
   Solo existe en campaña (abril-noviembre): fuera de ella el dato se considera vencido (> 21 días) y el modelo con USDA no pronostica. `known_at` = domingo de la semana + 3 días.
-  Misma ablación pareada (t >= 3), evaluada solo en fechas de campaña. WASDE no tiene API estable y queda fuera. Sin clave o si NASS falla se sigue sin el dato y se avisa.
+  Misma ablación pareada (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)), evaluada solo en fechas de campaña. WASDE no tiene API estable y queda fuera. Sin clave o si NASS falla se sigue sin el dato y se avisa.
   (v1.1: login con Google vía Auth.js + lista `ALLOWED_EMAILS`.)
 
 ## Stack

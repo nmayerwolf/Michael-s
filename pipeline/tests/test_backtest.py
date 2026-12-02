@@ -118,3 +118,20 @@ def test_cot_start_respeta_entrenamiento_minimo(feat_cot):
     t0 = bt.cot_start(feat_cot, "1W")
     first = int(feat_cot["mm_rank3y"].notna().to_numpy().argmax())
     assert t0 >= first + fc.WARMUP + 250
+
+
+# ---------- correccion por comparaciones multiples ----------
+def test_cantidad_de_comparaciones_sale_de_la_configuracion():
+    assert bt.n_tests() == 9 * 2 + 3 * 2 + 3 * 2  # COT en 9 mercados, EIA en 3, USDA en 3, 2 horizontes
+
+
+def test_umbral_de_t_bonferroni():
+    assert bt.t_needed(500) == pytest.approx(2.95, abs=0.03)  # normal con alpha 0.05/30 (una cola) ~ 2.94
+    assert bt.t_needed(500) > 2.94  # nunca menos exigente que la normal
+    assert bt.t_needed(24) > bt.t_needed(100) > bt.t_needed(1000)  # con pocas muestras sube solo
+    assert bt.t_needed(29) == pytest.approx(3.2, abs=0.05)  # cuantil t(29) exacto ~ 3.2
+
+
+def test_ablacion_informa_el_umbral(feat_cot):
+    r = bt.compare_cot(feat_cot, "3M")
+    assert r["t_needed"] == pytest.approx(bt.t_needed(r["n"])) and "comparisons" in " ".join(r["reasons"])
