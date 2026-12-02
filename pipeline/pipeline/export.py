@@ -7,6 +7,7 @@
 """
 import json
 import math
+from datetime import UTC, datetime
 from pathlib import Path
 from statistics import NormalDist
 
@@ -274,7 +275,8 @@ def write_all(out_dir: Path, markets: list[tuple[dict, dict]], fc_path: Path, ou
     details = [m[0] for m in markets]
     summaries = [m[1] for m in markets]
     as_of = max(d["last_date"] for d in details)
-    write_json(out_dir / "meta.json", {"sample": sample, "as_of": as_of,
+    generated = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")  # cuando corrio el pipeline (se muestra en la web)
+    write_json(out_dir / "meta.json", {"sample": sample, "as_of": as_of, "generated_at": generated,
                                        "model_version": MODEL_VERSION, "markets": len(details)})
     write_json(out_dir / "index.json", build_index(summaries))
     for d in details:

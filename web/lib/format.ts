@@ -26,6 +26,11 @@ export function dateShort(iso: string): string {
   return `${MONTHS[m - 1]} ${d}`;
 }
 
+/** "2026-12-02T09:14:05Z" -> "Dec 2, 2026, 09:14 UTC" (siempre UTC: no depende del navegador). */
+export function dateTimeUtc(iso: string): string {
+  return `${dateLong(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
+}
+
 export function dateLong(iso: string): string {
   return `${dateShort(iso)}, ${iso.slice(0, 4)}`;
 }

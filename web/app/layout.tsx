@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Header } from "@/components/Header";
 import { ViewProvider } from "@/components/ViewProvider";
 import { DISCLAIMER } from "@/lib/content";
+import { dateLong, dateTimeUtc } from "@/lib/format";
 import { getMeta } from "@/lib/data";
 import "./globals.css";
 
@@ -29,6 +30,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               Sample data · synthetic prices for development, not real markets
             </div>
           )}
+          <div className="data-status" role="status">
+            <div className="wrap">
+              <span>Prices as of the close of <b>{dateLong(meta.as_of)}</b></span>
+              {meta.generated_at && <span>Last updated <b>{dateTimeUtc(meta.generated_at)}</b></span>}
+              <span className="muted">Updated each business day, around 09:00 UTC</span>
+            </div>
+          </div>
           <main className="wrap">{children}</main>
           <footer className="footer">
             <div className="wrap">{DISCLAIMER}</div>

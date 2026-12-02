@@ -9,7 +9,7 @@ export default function Overview() {
     <>
       <h1 className="h1">Market overview</h1>
       <p className="lede">
-        What is happening in agriculture, energy and metals, and how much to trust our outlook. Updated every night.
+        What is happening in agriculture, energy and metals, and how much to trust our outlook. Updated each business day.
       </p>
 
       <h2 className="eyebrow">Three things that matter today</h2>

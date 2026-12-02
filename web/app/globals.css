@@ -52,6 +52,8 @@ h1, h2, h3 { margin: 0; }
 .toggle button { border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 14px; padding: 6px 16px; border-radius: 999px; color: #3f4a44; }
 .toggle button[aria-pressed="true"] { background: var(--green); color: #fff; font-weight: 600; }
 .sample-banner { background: var(--amber-bg); border-bottom: 1px solid var(--amber-line); text-align: center; padding: 8px 24px; font-size: 13px; color: var(--amber-ink); }
+.data-status { border-bottom: 1px solid var(--line); background: var(--card); font-size: 13px; }
+.data-status .wrap { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-top: 8px; padding-bottom: 8px; }
 .footer { border-top: 1px solid var(--line); background: var(--card); margin-top: 24px; }
 .footer .wrap { padding-top: 18px; padding-bottom: 18px; color: var(--muted); font-size: 13px; }
 main.wrap { padding-top: 32px; padding-bottom: 48px; }

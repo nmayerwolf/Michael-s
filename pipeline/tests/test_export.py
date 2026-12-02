@@ -29,7 +29,10 @@ def test_archivos_y_json_valido(out):
     e = out / "export"
     for name in ("meta.json", "index.json", "track_record.json", "commodity/soybeans.json"):
         _j(e / name)  # parsea (el writer ya prohibe NaN)
-    assert _j(e / "meta.json")["sample"] is True
+    meta = _j(e / "meta.json")
+    assert meta["sample"] is True
+    gen = pd.Timestamp(meta["generated_at"])  # hora UTC de la corrida, para mostrarla en la web
+    assert meta["generated_at"].endswith("Z") and abs((pd.Timestamp.now("UTC") - gen).total_seconds()) < 600
 
 
 def test_indice_por_grupo(out):

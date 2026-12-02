@@ -6,6 +6,7 @@ export type Level = "Low" | "Medium" | "High";
 export interface Meta {
   sample: boolean;
   as_of: string;
+  generated_at?: string; // hora UTC de la corrida del pipeline (ausente en exports anteriores)
   model_version: string;
   markets: number;
 }
