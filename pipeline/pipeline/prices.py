@@ -25,8 +25,8 @@ class SampleConnector:
 
     name = "sample"
 
-    def fetch(self, ticker: str) -> pd.DataFrame:
-        return synthetic(ticker)
+    def fetch(self, ticker: str, last_price: float | None = None) -> pd.DataFrame:
+        return synthetic(ticker, last_price=last_price)
 
     def validate(self, df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         return validate(df)
@@ -72,7 +72,7 @@ def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[
     return df, warnings
 
 
-def synthetic(name: str, end: str = "2026-12-01") -> pd.DataFrame:
+def synthetic(name: str, end: str = "2026-12-01", last_price: float | None = None) -> pd.DataFrame:
     """Serie sintetica reproducible. SOLO para probar el sistema, no son precios reales."""
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     dates = pd.bdate_range("2000-01-03", end)
@@ -86,8 +86,10 @@ def synthetic(name: str, end: str = "2026-12-01") -> pd.DataFrame:
     low = close * (1 - np.abs(noise[:, 1]))
     open_ = np.r_[close[0], close[:-1]]
     vol = rng.integers(50_000, 200_000, n)
+    k = 1.0 if last_price is None else last_price / close[-1]  # reescala: ultimo cierre = last_price
     return pd.DataFrame(
-        {"date": dates, "open": open_, "high": high, "low": low, "close": close, "volume": vol}
+        {"date": dates, "open": open_ * k, "high": high * k, "low": low * k, "close": close * k,
+         "volume": vol}
     )
 
 

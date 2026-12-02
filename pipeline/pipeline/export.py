@@ -1,0 +1,211 @@
+"""Export de JSON para la web (leidos en build time). Todo determinista: sin hora de reloj.
+
+  meta.json               fecha de datos, modo sample, version del modelo
+  index.json              grupos -> mercados (tarjetas) + titulares del Overview
+  commodity/<id>.json     detalle de un mercado (vistas Simple y Profesional)
+  track_record.json       conteos, integridad del registro, tabla, calibracion, recientes
+"""
+import json
+import math
+from pathlib import Path
+from statistics import NormalDist
+
+import numpy as np
+import pandas as pd
+
+from pipeline import indicators as ind
+from pipeline import ledger, texts
+from pipeline.backtest import MIN_TESTS
+from pipeline.config import GROUPS, HORIZONS, MODEL_VERSION
+
+SERIES_ROWS = 504  # ~2 anios de dias habiles para los graficos
+SPARK_ROWS = 60
+GROUP_NAMES = {"agriculture": "Agriculture", "energy": "Energy", "metals": "Metals"}
+GROUP_BLURB = {
+    "agriculture": "Grains and oilseeds. Pick a market to see the story, the outlook and how reliable it is.",
+    "energy": "Oil and natural gas. Pick a market to see the story, the outlook and how reliable it is.",
+    "metals": "Precious and industrial metals. Pick a market to see the story, the outlook and how reliable it is.",
+}
+
+
+def clean(o):
+    """A tipos JSON puros: numpy -> python, floats redondeados, NaN/inf -> None."""
+    if isinstance(o, dict):
+        return {str(k): clean(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [clean(v) for v in o]
+    if isinstance(o, (np.floating, float)):
+        v = float(o)
+        return round(v, 6) if math.isfinite(v) else None
+    if isinstance(o, np.integer):
+        return int(o)
+    if isinstance(o, np.bool_):
+        return bool(o)
+    if isinstance(o, pd.Timestamp):
+        return o.date().isoformat()
+    return o
+
+
+def write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(clean(obj), allow_nan=False, separators=(",", ":")), encoding="utf-8")
+
+
+def fan(f: dict) -> list[dict]:
+    """Cono de incertidumbre dia a dia: media y desvio escalan con t/h y sqrt(t/h)."""
+    h, p0 = f["horizon_days"], f["last_close"]
+    mu, sg = f["exp_log_return"], f["sigma_h"]
+    z = {k: NormalDist().inv_cdf(q) for k, q in (("lo80", 0.10), ("hi80", 0.90),
+                                                 ("lo50", 0.25), ("hi50", 0.75))}
+    out = []
+    for t in range(h + 1):
+        m, s = mu * t / h, sg * math.sqrt(t / h)
+        out.append({"t": t, "median": p0 * math.exp(m),
+                    **{k: p0 * math.exp(m + v * s) for k, v in z.items()}})
+    return out
+
+
+def scenario_paths(f: dict) -> dict:
+    """Precio representativo de cada camino: la mediana dentro de su region de probabilidad."""
+    d = NormalDist(f["exp_log_return"], f["sigma_h"])
+    sc = f["scenarios"]
+    bear, base, bull = (sc[k]["prob_pct"] / 100 for k in ("bear", "base", "bull"))
+    qs = {"higher": 1 - bull / 2, "flat": bear + base / 2, "lower": bear / 2}
+    pct = {"higher": sc["bull"]["prob_pct"], "flat": sc["base"]["prob_pct"],
+           "lower": sc["bear"]["prob_pct"]}
+    res = {}
+    for k, q in qs.items():
+        price = f["last_close"] * math.exp(d.inv_cdf(min(max(q, 0.001), 0.999)))
+        res[k] = {"prob_pct": pct[k], "price": price, "change": price / f["last_close"] - 1}
+    return res
+
+
+def market_stats(feat: pd.DataFrame) -> dict:
+    c, r = feat["close"], feat.iloc[-1]
+    return {
+        "ret42": float(np.log(c.iloc[-1] / c.iloc[-43])),
+        "dist50": float(r["dist50"]), "dist200": float(r["dist200"]),
+        "mom21": float(r["mom21"]), "vol60": float(r["vol60"]),
+    }
+
+
+def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
+                 fcs: dict, bts: dict) -> tuple[dict, dict]:
+    """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
+    c = df["close"]
+    last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+    stats = market_stats(feat)
+    story = texts.story(cfg["name"], cfg["group"], stats)
+    per_h = {}
+    for h in HORIZONS:
+        f = fcs[h]
+        per_h[h] = {"forecast": f, "fan": fan(f), "backtest": bts[h],
+                    "simple": texts.horizon_texts(f, bts[h], cfg["group"], scenario_paths(f))}
+    tail = feat.iloc[-SERIES_ROWS:]
+    series = {
+        "date": [d.date().isoformat() for d in tail["date"]],
+        **{k: tail[k].tolist() for k in ("close", "sma50", "sma200", "rsi14", "macd_hist")},
+    }
+    head = {
+        "id": key, "name": cfg["name"], "group": cfg["group"], "unit": cfg["unit"],
+        "last_close": last, "change_pct": last / prev - 1,
+        "last_date": pd.Timestamp(df["date"].iloc[-1]).date().isoformat(),
+    }
+    detail = {**head, "story": story, "horizons": per_h, "series": series,
+              "seasonality": ind.seasonality(df)}
+    summary = {
+        **head, "spark": [float(x) for x in c.iloc[-SPARK_ROWS:]],
+        "outlook": {h: {"direction": fcs[h]["direction"],
+                        "confidence": fcs[h]["confidence"]["level"],
+                        "p_up": fcs[h]["p_up"]} for h in HORIZONS},
+        "dist50": stats["dist50"], "forecast3m": fcs["3M"], "backtest": bts,
+    }
+    return detail, summary
+
+
+def build_index(summaries: list[dict]) -> dict:
+    groups = []
+    for g in GROUPS:
+        ms = [s for s in summaries if s["group"] == g]
+        if not ms:
+            continue
+        cards = [{k: v for k, v in s.items() if k not in ("forecast3m", "backtest", "dist50")}
+                 for s in ms]
+        groups.append({"id": g, "name": GROUP_NAMES[g], "blurb": GROUP_BLURB[g], "markets": cards})
+    return {"groups": groups, "headlines": texts.overview(summaries)}
+
+
+def _status(bt: dict) -> str:
+    if bt["gate"]["passed"]:
+        return "Edge shown in testing"
+    return "Too early to tell" if bt["n"] < MIN_TESTS else "No proven edge"
+
+
+def _result_label(o: dict | None) -> str:
+    if o is None:
+        return "Pending"
+    if o["direction_hit"]:
+        return "Flat, as expected" if o["realized_direction"] == "neutral" else "Right direction"
+    return "Wrong direction"
+
+
+def build_track_record(summaries: list[dict], fc_path: Path, out_path: Path, as_of: str) -> dict:
+    fcs, outs = ledger.read(fc_path), ledger.read(out_path)
+    superseded = {e["supersedes_id"] for e in fcs if e.get("supersedes_id")}
+    live = [e for e in fcs if e["id"] not in superseded]
+    by_fid = {o["forecast_id"]: o for o in outs}
+    errors = ledger.verify(fc_path) + ledger.verify(out_path)
+    last_hash = fcs[-1]["content_hash"] if fcs else ""
+    rows = []
+    for s in summaries:
+        for h in HORIZONS:
+            bt = s["backtest"][h]
+            rows.append({
+                "market": s["name"], "market_id": s["id"], "horizon": h,
+                "tested": bt["n"], "hit_rate": bt.get("hit_rate"),
+                "hit_rate_base": bt.get("hit_rate_base"), "brier_skill": bt.get("brier_skill"),
+                "status": _status(bt),
+            })
+    calib = {}
+    for h in HORIZONS:
+        agg: dict[str, dict] = {}
+        for s in summaries:
+            for b in s["backtest"][h].get("calibration", []):
+                a = agg.setdefault(b["bin"], {"n": 0, "pred": 0.0, "obs": 0.0})
+                a["n"] += b["n"]
+                a["pred"] += b["n"] * b["mean_pred"]
+                a["obs"] += b["n"] * b["observed"]
+        calib[h] = [{"bin": k, "n": a["n"], "mean_pred": a["pred"] / a["n"],
+                     "observed": a["obs"] / a["n"]} for k, a in sorted(agg.items()) if a["n"]]
+    names = {s["id"]: s["name"] for s in summaries}
+    recent = []
+    for e in sorted(live, key=lambda e: (e["forecast"]["last_data_date"], e["id"]), reverse=True)[:15]:
+        f = e["forecast"]
+        recent.append({
+            "issued": f["last_data_date"], "market": names.get(e["market"], e["market"]),
+            "horizon": e["horizon"], "outlook": f["direction"], "p_up": f["p_up"],
+            "result": _result_label(by_fid.get(e["id"])),
+        })
+    n_pairs = len(rows)
+    return {
+        "issued": len(live), "resolved": len(outs),
+        "beating": sum(1 for r in rows if r["status"] == "Edge shown in testing"),
+        "pairs": n_pairs,
+        "integrity": {"ok": not errors, "errors": errors[:5], "lines": len(fcs),
+                      "fingerprint": (last_hash[:4] + "…" + last_hash[-4:]) if last_hash else "",
+                      "checked_on": as_of},
+        "table": rows, "calibration": calib, "recent": recent,
+    }
+
+
+def write_all(out_dir: Path, markets: list[tuple[dict, dict]], fc_path: Path, out_path: Path,
+              sample: bool) -> None:
+    details = [m[0] for m in markets]
+    summaries = [m[1] for m in markets]
+    as_of = max(d["last_date"] for d in details)
+    write_json(out_dir / "meta.json", {"sample": sample, "as_of": as_of,
+                                       "model_version": MODEL_VERSION, "markets": len(details)})
+    write_json(out_dir / "index.json", build_index(summaries))
+    for d in details:
+        write_json(out_dir / "commodity" / f"{d['id']}.json", d)
+    write_json(out_dir / "track_record.json", build_track_record(summaries, fc_path, out_path, as_of))

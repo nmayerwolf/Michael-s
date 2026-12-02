@@ -3,19 +3,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 # Agregar un commodity = agregar una entrada aqui (y correr el pipeline).
+# sample_price: ultimo precio de la serie sintetica (solo modo --sample).
 COMMODITIES = {
     # Agricultura
-    "soybeans": {"name": "Soybeans", "group": "agriculture", "ticker": "ZS=F", "unit": "USc/bu"},
-    "corn": {"name": "Corn", "group": "agriculture", "ticker": "ZC=F", "unit": "USc/bu"},
-    "wheat": {"name": "Wheat", "group": "agriculture", "ticker": "ZW=F", "unit": "USc/bu"},
+    "soybeans": {"name": "Soybeans", "group": "agriculture", "ticker": "ZS=F", "unit": "USc/bu", "sample_price": 1045.5},
+    "corn": {"name": "Corn", "group": "agriculture", "ticker": "ZC=F", "unit": "USc/bu", "sample_price": 438.25},
+    "wheat": {"name": "Wheat", "group": "agriculture", "ticker": "ZW=F", "unit": "USc/bu", "sample_price": 552.0},
     # Energia
-    "wti": {"name": "WTI crude oil", "group": "energy", "ticker": "CL=F", "unit": "USD/bbl"},
-    "brent": {"name": "Brent crude oil", "group": "energy", "ticker": "BZ=F", "unit": "USD/bbl"},
-    "natgas": {"name": "Natural gas", "group": "energy", "ticker": "NG=F", "unit": "USD/MMBtu"},
+    "wti": {"name": "WTI crude oil", "group": "energy", "ticker": "CL=F", "unit": "USD/bbl", "sample_price": 62.1},
+    "brent": {"name": "Brent crude oil", "group": "energy", "ticker": "BZ=F", "unit": "USD/bbl", "sample_price": 66.05},
+    "natgas": {"name": "Natural gas", "group": "energy", "ticker": "NG=F", "unit": "USD/MMBtu", "sample_price": 3.42},
     # Metales
-    "gold": {"name": "Gold", "group": "metals", "ticker": "GC=F", "unit": "USD/oz"},
-    "silver": {"name": "Silver", "group": "metals", "ticker": "SI=F", "unit": "USD/oz"},
-    "copper": {"name": "Copper", "group": "metals", "ticker": "HG=F", "unit": "USD/lb"},
+    "gold": {"name": "Gold", "group": "metals", "ticker": "GC=F", "unit": "USD/oz", "sample_price": 2650.4},
+    "silver": {"name": "Silver", "group": "metals", "ticker": "SI=F", "unit": "USD/oz", "sample_price": 31.2},
+    "copper": {"name": "Copper", "group": "metals", "ticker": "HG=F", "unit": "USD/lb", "sample_price": 4.35},
 }
 GROUPS = ["agriculture", "energy", "metals"]
 

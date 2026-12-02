@@ -95,16 +95,16 @@ def _confidence(
         "oos_skill": float(np.clip(skill, 0, 1)),
         "volatility_regime": regime,
     }
-    score = round(100 * sum(comps.values()) / len(comps))
+    raw = round(100 * sum(comps.values()) / len(comps))
+    # Sin compuerta de habilidad superada la confianza no pasa de Baja (puntaje < 40).
+    score = raw if gate_passed else min(raw, 39)
     level = "Low" if score < 40 else "Medium" if score < 70 else "High"
-    capped = not gate_passed and level != "Low"
-    if not gate_passed:
-        level = "Low"  # sin compuerta de habilidad superada la confianza no pasa de Baja
     return {
         "score": score,
+        "raw_score": raw,
         "level": level,
         "components": {k: round(v, 3) for k, v in comps.items()},
-        "capped_by_skill_gate": capped or not gate_passed,
+        "capped_by_skill_gate": not gate_passed,
     }
 
 

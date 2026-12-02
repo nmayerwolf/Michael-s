@@ -80,6 +80,7 @@ def test_confianza_limitada_a_baja_sin_compuerta(df):
     feat = fc.build_features(df)
     f = fc.forecast_at(feat, len(feat) - 1, "3M", skill=1.0, gate_passed=False)
     assert f["confidence"]["level"] == "Low" and f["status"] == "Experimental"
+    assert f["confidence"]["score"] < 40  # el puntaje tambien queda topado
     g = fc.forecast_at(feat, len(feat) - 1, "3M", skill=1.0, gate_passed=True)
     assert g["status"] == "Validated"
 

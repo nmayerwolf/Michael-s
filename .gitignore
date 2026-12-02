@@ -8,3 +8,7 @@ node_modules/
 .next/
 out/
 .env*
+
+# Precios: se regeneran en cada corrida (no se versionan, evitan inflar el repo)
+data/prices/
+data/sample/prices/
