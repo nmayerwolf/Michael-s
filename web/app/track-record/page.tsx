@@ -1,11 +1,21 @@
 import { CalibrationChart } from "@/components/CalibrationChart";
 import { Chip } from "@/components/ui";
-import { getTrackRecord } from "@/lib/data";
+import { ProOnly } from "@/components/ProOnly";
+import { allIds, getDetail, getTrackRecord } from "@/lib/data";
 import { HORIZON_LABEL, dateShort, pctInt } from "@/lib/format";
 
 export default function TrackRecordPage() {
   const t = getTrackRecord();
   const ok = t.integrity.ok;
+  const SOURCES = [["cot", "Fund positioning (CFTC)"], ["eia", "Inventories (EIA)"], ["usda", "Crop condition (USDA)"]] as const;
+  const tests = allIds().flatMap((id) => {
+    const d = getDetail(id);
+    return SOURCES.flatMap(([key, label]) => {
+      const b = d.fundamentals?.[key];
+      if (!b || b.status !== "ok" || !b.ablation) return [];
+      return (["1W", "3M"] as const).map((h) => ({ id, name: d.name, label, h, a: b.ablation![h], used: b.used_in_model?.[h] ?? false }));
+    });
+  });
   return (
     <>
       <h1 className="h1">Track record</h1>
@@ -61,6 +71,37 @@ export default function TrackRecordPage() {
           “Benchmark” = always guessing the more common direction. Backtest numbers; live results appear as forecasts mature.
         </p>
       </section>
+
+      <ProOnly>
+        <section className="panel block">
+          <h2 className="eyebrow">Extra data tested for the model · {tests.length} comparisons</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Market</th><th>Data</th><th>Horizon</th><th className="num">Forecasts</th>
+                  <th className="num">t</th><th className="num">Needed</th><th>In the model?</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tests.map((r) => (
+                  <tr key={`${r.id}-${r.label}-${r.h}`}>
+                    <td>{r.name}</td><td>{r.label}</td><td>{HORIZON_LABEL[r.h]}</td>
+                    <td className="num">{r.a.available ? r.a.n : "—"}</td>
+                    <td className="num">{r.a.available && r.a.t_stat != null ? r.a.t_stat.toFixed(2) : "—"}</td>
+                    <td className="num">{r.a.available && r.a.t_needed != null ? r.a.t_needed.toFixed(2) : "—"}</td>
+                    <td><span className={`pill ${r.used ? "ok" : ""}`}>{r.used ? "Yes" : "No, context only"}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: "10px 0 0" }}>
+            Each extra data source is tested against the same model without it, on the same dates. It only enters when the
+            improvement is large enough to survive having run this many comparisons (t must reach the value in “Needed”).
+          </p>
+        </section>
+      </ProOnly>
 
       <div className="grid block">
         <section className="panel">

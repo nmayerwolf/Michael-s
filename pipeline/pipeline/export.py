@@ -187,6 +187,10 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
         detail["price_adjustment"] = price_adjustment
     summary = {
         **head, "spark": [float(x) for x in c.iloc[-SPARK_ROWS:]],
+        "pro": {h: {"exp_return": fcs[h]["exp_return"], "range80": fcs[h]["range80"], "sigma_h": fcs[h]["sigma_h"],
+                    "status": fcs[h]["status"], "n_tested": bts[h]["n"], "brier_skill": bts[h].get("brier_skill"),
+                    "hit_rate": bts[h].get("hit_rate"), "gate_passed": bool(bts[h]["gate"]["passed"])}
+                for h in HORIZONS},
         "outlook": {h: {"direction": fcs[h]["direction"],
                         "confidence": fcs[h]["confidence"]["level"],
                         "p_up": fcs[h]["p_up"]} for h in HORIZONS},
@@ -271,13 +275,16 @@ def build_track_record(summaries: list[dict], fc_path: Path, out_path: Path, as_
 
 
 def write_all(out_dir: Path, markets: list[tuple[dict, dict]], fc_path: Path, out_path: Path,
-              sample: bool) -> None:
+              sample: bool, news: list[dict] | None = None) -> None:
     details = [m[0] for m in markets]
     summaries = [m[1] for m in markets]
     as_of = max(d["last_date"] for d in details)
     generated = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")  # cuando corrio el pipeline (se muestra en la web)
     write_json(out_dir / "meta.json", {"sample": sample, "as_of": as_of, "generated_at": generated,
                                        "model_version": MODEL_VERSION, "markets": len(details)})
+    # titulares: contexto externo, fuera del modelo y del registro (ver news.py)
+    write_json(out_dir / "news.json", {"status": "ok", "generated_at": generated, "items": news}
+               if news else {"status": "unavailable", "generated_at": generated, "items": []})
     write_json(out_dir / "index.json", build_index(summaries))
     for d in details:
         write_json(out_dir / "commodity" / f"{d['id']}.json", d)

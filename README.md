@@ -94,6 +94,15 @@ Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos d
   Mismo criterio de ablación (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)). Cada dato se considera conocido 3 días después del domingo que describe.
 - Para agregar un mercado a estas fuentes: campos `cot_code`, `eia` (`crude` | `gas`) y `usda` (`commodity`, `class`) en `config.py`.
 
+## Noticias
+
+`pipeline/pipeline/news.py` junta titulares de los RSS públicos de EIA Today in Energy, OilPrice.com, Mining.com,
+Investing.com (commodities) y Farm Progress. Solo guarda titular, medio, hora y enlace (nunca el texto), descarta lo de
+más de 4 días, duplicados y lo que no menciona ninguno de los 9 mercados, y etiqueta por palabras clave. Salen en
+`data/export/news.json` y se muestran en el resumen, en cada categoría y en cada commodity. Son contexto: no entran al
+modelo ni al registro. Una fuente caída no frena la corrida; si caen todas, la web lo avisa. Para sumar un medio:
+agregarlo a `FEEDS` (debe ser un RSS 2.0 público). Cobertura de agricultura limitada: no hay feeds abiertos buenos.
+
 ## Cambios de contrato (roll) en series continuas
 
 Las series `=F` de Yahoo saltan al vencer cada contrato. Medido con datos reales: en maíz y soja, la mitad de los

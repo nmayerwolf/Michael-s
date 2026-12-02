@@ -17,6 +17,32 @@ export interface Outlook {
   p_up: number;
 }
 
+export interface ProRow {
+  exp_return: number;
+  range80: [number, number];
+  sigma_h: number;
+  status: "Experimental" | "Validated";
+  n_tested: number;
+  brier_skill?: number | null;
+  hit_rate?: number | null;
+  gate_passed: boolean;
+}
+
+export interface NewsItem {
+  title: string;
+  url: string;
+  source: string;
+  published_at: string;
+  tags: string[];
+  groups: string[];
+}
+
+export interface NewsData {
+  status: "ok" | "unavailable";
+  generated_at?: string;
+  items: NewsItem[];
+}
+
 export interface Card {
   id: string;
   name: string;
@@ -27,6 +53,7 @@ export interface Card {
   last_date: string;
   spark: number[];
   outlook: Record<HorizonKey, Outlook>;
+  pro?: Record<HorizonKey, ProRow>; // ausente en exports anteriores
 }
 
 export interface Group {
@@ -141,6 +168,7 @@ export interface CotAblation {
   brier_with?: number;
   brier_change?: number;
   t_stat?: number;
+  t_needed?: number;
   rmse_without?: number;
   rmse_with?: number;
   reasons?: string[];

@@ -28,6 +28,9 @@ Referencias (solo lectura, no se editan):
   Solo existe en campaña (abril-noviembre): fuera de ella el dato se considera vencido (> 21 días) y el modelo con USDA no pronostica. `known_at` = domingo de la semana + 3 días.
   Misma ablación pareada (t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras)), evaluada solo en fechas de campaña. WASDE no tiene API estable y queda fuera. Sin clave o si NASS falla se sigue sin el dato y se avisa.
   Login con Google: descartado por el usuario (el sitio sigue público, sin auth).
+  **Noticias** (`pipeline/news.py`): titulares de los RSS públicos de EIA, OilPrice, Mining.com, Investing.com y Farm Progress, etiquetados por palabras clave (sin IA).
+  Solo se guarda titular, medio, hora y enlace; son contexto en la web (resumen, categorías y cada commodity), nunca insumo del modelo ni del registro. Una fuente caída no frena la corrida.
+  La vista Profesional también agrega, en resumen y categorías, la tabla técnica de modelo y, en track record, la tabla de las 30 comparaciones de fuentes extra.
 
 ## Stack
 - Monorepo: `/pipeline` (Python), `/web` (Next.js + TypeScript), `/data` (archivos generados), `/docs`.

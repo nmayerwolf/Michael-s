@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline import backtest, cot, eia, export, forecast, ledger, prices, rolls, usda
+from pipeline import backtest, cot, eia, export, forecast, ledger, news, prices, rolls, usda
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
 
 BACKFILL_WEEKS = 12  # solo --sample: semanas de historia con las que se inicializa el registro
@@ -113,7 +113,8 @@ def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
 
 def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | None], sample: bool,
                 eias: dict[str, pd.DataFrame | None] | None = None,
-                usdas: dict[str, pd.DataFrame | None] | None = None) -> None:
+                usdas: dict[str, pd.DataFrame | None] | None = None,
+                headlines: list[dict] | None = None) -> None:
     base = data_dir(sample)
     fc_path, out_path = base / "ledger" / "forecasts.jsonl", base / "ledger" / "outcomes.jsonl"
     seed = sample and not fc_path.exists()
@@ -167,7 +168,7 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
     errors = ledger.verify(fc_path) + ledger.verify(out_path)
     if errors:
         raise RuntimeError("registro corrupto: " + "; ".join(errors[:3]))
-    export.write_all(base / "export", markets, fc_path, out_path, sample)
+    export.write_all(base / "export", markets, fc_path, out_path, sample, headlines)
     print(f"[export] {base / 'export'}", flush=True)
 
 
@@ -183,7 +184,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         dfs = run_prices(args.sample, args.only)
         run_markets(dfs, run_cot(args.sample, args.only), args.sample, run_eia(args.sample, args.only),
-                    run_usda(args.sample, args.only))
+                    run_usda(args.sample, args.only),
+                    news.sample_items() if args.sample else news.collect())
     except Exception as e:  # noqa: BLE001 - fuente caida o datos invalidos: abortar, no inventar
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

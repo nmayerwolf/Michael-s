@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ComingUp, MarketCard } from "@/components/ui";
 import { COMING_NEXT, COMING_UP, MOVERS } from "@/lib/content";
-import { getIndex } from "@/lib/data";
+import { MarketTable } from "@/components/MarketTable";
+import { NewsList } from "@/components/News";
+import { ProOnly } from "@/components/ProOnly";
+import { getIndex, getNews } from "@/lib/data";
 
 export const dynamicParams = false;
 
@@ -15,6 +18,7 @@ export default async function GroupPage({ params }: { params: Promise<{ group: s
   const { group } = await params;
   const g = getIndex().groups.find((x) => x.id === group);
   if (!g) notFound();
+  const news = getNews().items.filter((n) => n.groups.includes(g.id)).slice(0, 6);
   return (
     <>
       <Link href="/" className="back">← Overview</Link>
@@ -22,6 +26,12 @@ export default async function GroupPage({ params }: { params: Promise<{ group: s
       <p className="lede">{g.blurb}</p>
       <div className="grid block">
         {g.markets.map((m) => <MarketCard key={m.id} m={m} />)}
+      </div>
+      <ProOnly>
+        <MarketTable markets={g.markets} title={`${g.name} · model detail`} />
+      </ProOnly>
+      <div className="block">
+        <NewsList items={news} title={`${g.name} news`} empty="No recent headlines for this group." />
       </div>
       <div className="grid">
         <section className="panel">

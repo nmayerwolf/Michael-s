@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { ComingUp, MarketCard } from "@/components/ui";
 import { COMING_UP } from "@/lib/content";
-import { getIndex } from "@/lib/data";
+import { MarketTable } from "@/components/MarketTable";
+import { NewsList } from "@/components/News";
+import { ProOnly } from "@/components/ProOnly";
+import { getIndex, getNews } from "@/lib/data";
 
 export default function Overview() {
   const { groups, headlines } = getIndex();
+  const news = getNews();
   return (
     <>
       <h1 className="h1">Market overview</h1>
@@ -33,6 +37,15 @@ export default function Overview() {
           </div>
         </section>
       ))}
+
+      <ProOnly>
+        <MarketTable markets={groups.flatMap((g) => g.markets)} title="All markets · model detail" />
+      </ProOnly>
+
+      <div className="block">
+        <NewsList items={news.items.slice(0, 8)} title="Market news" showGroup
+          empty="Headlines were not available at the last update." />
+      </div>
 
       <div className="grid">
         <ComingUp items={COMING_UP.overview} />
