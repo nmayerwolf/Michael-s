@@ -24,7 +24,9 @@ Referencias (solo lectura, no se editan):
   **EIA incluido** (`pipeline/eia.py`, clave gratuita en `EIA_API_KEY`, secreto de GitHub): inventarios semanales de crudo de EE.UU. (WTI, Brent) y gas almacenado (natgas);
   desvio vs el promedio estacional de 5 años como contexto en la web y candidato a feature del Ridge, con la misma ablación pareada (t >= 3).
   `known_at` = viernes de la semana + 7 días. Sin clave o si la EIA falla se sigue sin inventarios y se avisa.
-  Siguiente: USDA (necesita clave de API).
+  **USDA incluido** (`pipeline/usda.py`, clave gratuita de NASS QuickStats en `USDA_API_KEY`): condición de cultivos (% bueno + excelente, Crop Progress nacional) de soja, maíz y trigo de invierno.
+  Solo existe en campaña (abril-noviembre): fuera de ella el dato se considera vencido (> 21 días) y el modelo con USDA no pronostica. `known_at` = domingo de la semana + 3 días.
+  Misma ablación pareada (t >= 3), evaluada solo en fechas de campaña. WASDE no tiene API estable y queda fuera. Sin clave o si NASS falla se sigue sin el dato y se avisa.
   (v1.1: login con Google vía Auth.js + lista `ALLOWED_EMAILS`.)
 
 ## Stack

@@ -89,9 +89,12 @@ Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos d
   secreto del repositorio (nunca en el código). Mismo criterio que el COT: contexto en la web y feature del Ridge solo si
   la ablación pareada lo mejora (t >= 3). Cada dato se considera conocido 7 días después del viernes que describe.
   Sin clave o si la EIA falla, la corrida sigue sin inventarios y avisa.
-- Para agregar un mercado a estas fuentes: campos `cot_code` y `eia` (`crude` | `gas`) en `config.py`.
+- **Condición de cultivos (USDA NASS)**: % de soja, maíz y trigo de invierno en estado bueno o excelente (`pipeline/pipeline/usda.py`).
+  Clave gratuita en `USDA_API_KEY` (secreto de GitHub). Solo hay dato en campaña; fuera de ella queda como contexto vencido.
+  Mismo criterio de ablación (t >= 3). Cada dato se considera conocido 3 días después del domingo que describe.
+- Para agregar un mercado a estas fuentes: campos `cot_code`, `eia` (`crude` | `gas`) y `usda` (`commodity`, `class`) en `config.py`.
 
 ## Fuera de la v1.0
 
-Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA (el COT y los inventarios EIA ya están, ver arriba), clima,
+Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA WASDE (el COT, los inventarios EIA y la condición de cultivos ya están, ver arriba), clima,
 curva de futuros, horizontes 6M/12M y otros mercados. Precios con `yfinance` (no oficial; solo uso no comercial).
