@@ -21,7 +21,10 @@ Referencias (solo lectura, no se editan):
   contexto en la web (Profesional y una frase en Simple) y candidato a feature del Ridge. Solo entra al modelo si una ablación pareada
   (mismas fechas, con vs sin COT) lo mejora con t >= 3; si no, queda como contexto. `known_at` = martes del reporte + 7 días
   (conservador: feriados corren la publicación). Si la CFTC falla se sigue con solo precios y se avisa; `inputs` en el registro dice qué se usó.
-  Siguientes: EIA, USDA (necesitan clave de API).
+  **EIA incluido** (`pipeline/eia.py`, clave gratuita en `EIA_API_KEY`, secreto de GitHub): inventarios semanales de crudo de EE.UU. (WTI, Brent) y gas almacenado (natgas);
+  desvio vs el promedio estacional de 5 años como contexto en la web y candidato a feature del Ridge, con la misma ablación pareada (t >= 3).
+  `known_at` = viernes de la semana + 7 días. Sin clave o si la EIA falla se sigue sin inventarios y se avisa.
+  Siguiente: USDA (necesita clave de API).
   (v1.1: login con Google vía Auth.js + lista `ALLOWED_EMAILS`.)
 
 ## Stack

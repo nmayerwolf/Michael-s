@@ -25,6 +25,8 @@ jobs:
       - name: Pipeline
         working-directory: pipeline
         run: uv run python -m pipeline.run
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
       - name: Commit de /data
         run: |
           git config user.name "github-actions[bot]"

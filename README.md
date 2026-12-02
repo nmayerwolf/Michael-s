@@ -84,9 +84,14 @@ Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos d
   (mismas fechas, con vs sin COT) lo mejora de forma convincente (t >= 3); si no, queda como contexto.
   Cada reporte se considera conocido 7 días después del martes que describe (nunca antes de publicarse).
   Si la CFTC no responde, la corrida sigue con solo precios y avisa; el registro anota en `inputs` qué insumos usó.
-- Para agregar el código CFTC de un mercado nuevo: campo `cot_code` en `config.py`.
+- **Inventarios (EIA)**: crudo de EE.UU. (WTI, Brent) y gas almacenado (natgas) en `pipeline/pipeline/eia.py`.
+  Necesita una clave gratuita (https://www.eia.gov/opendata/) en la variable `EIA_API_KEY`; en GitHub va como
+  secreto del repositorio (nunca en el código). Mismo criterio que el COT: contexto en la web y feature del Ridge solo si
+  la ablación pareada lo mejora (t >= 3). Cada dato se considera conocido 7 días después del viernes que describe.
+  Sin clave o si la EIA falla, la corrida sigue sin inventarios y avisa.
+- Para agregar un mercado a estas fuentes: campos `cot_code` y `eia` (`crude` | `gas`) en `config.py`.
 
 ## Fuera de la v1.0
 
-Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA y EIA (el COT de la CFTC ya está, ver abajo), clima,
+Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA (el COT y los inventarios EIA ya están, ver arriba), clima,
 curva de futuros, horizontes 6M/12M y otros mercados. Precios con `yfinance` (no oficial; solo uso no comercial).
