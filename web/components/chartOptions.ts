@@ -158,6 +158,21 @@ export function calibrationOption(points: { bin: string; n: number; mean_pred: n
 }
 
 /** Posicionamiento neto de fondos (% del interes abierto), ultimas 156 semanas. */
+export function inventoryOption(h: { date: string[]; dev: number[] }): ChartOption {
+  return {
+    animation: false,
+    grid: { ...GRID, left: 48 },
+    tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%` },
+    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateShort(v) } },
+    yAxis: { type: "value", axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: "#edf0ee" } } },
+    series: [{
+      name: "Versus 5-year average", type: "line", data: h.dev.map((v) => +(v * 100).toFixed(2)), symbol: "none",
+      lineStyle: { color: GREEN, width: 1.8 }, itemStyle: { color: GREEN },
+      markLine: { symbol: "none", silent: true, lineStyle: { type: "dashed", color: "#8c968f" }, label: { show: false }, data: [{ yAxis: 0 }] },
+    }],
+  };
+}
+
 export function positioningOption(h: { date: string[]; mm_net_oi: number[] }): ChartOption {
   return {
     animation: false,

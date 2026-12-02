@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Chart } from "./Chart";
-import { macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
+import { inventoryOption, macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
 import { Change, Chip, ConfidenceBars } from "./ui";
 import { useView } from "./ViewProvider";
 import { PRO_COMING_NEXT } from "@/lib/content";
 import { HORIZON_ADJ, HORIZON_LABEL, dateLong, dateShort, level, pct, price } from "@/lib/format";
-import type { CotBlock, Detail, HorizonKey } from "@/lib/types";
+import type { CotBlock, Detail, EiaBlock, HorizonKey } from "@/lib/types";
 import { pctInt } from "@/lib/format";
 
 export function CommodityView({ d }: { d: Detail }) {
@@ -224,6 +224,7 @@ function Pro({ d, h }: { d: Detail; h: HorizonKey }) {
       </section>
 
       <Positioning d={d} h={h} />
+      {d.fundamentals?.eia && <Inventories d={d} h={h} e={d.fundamentals.eia} />}
 
       <section className="panel">
         <h2 className="eyebrow">Backtest · walk-forward, non-overlapping</h2>
@@ -323,6 +324,66 @@ function Positioning({ d, h }: { d: Detail; h: HorizonKey }) {
         </>
       ) : (
         <p className="muted" style={{ margin: 0 }}>Not enough positioning history to test it.</p>
+      )}
+    </section>
+  );
+}
+
+function Inventories({ d, h, e }: { d: Detail; h: HorizonKey; e: EiaBlock }) {
+  const opt = useMemo(() => (e.history ? inventoryOption(e.history) : null), [e.history]);
+  const title = e.kind === "gas" ? "Natural gas storage (EIA)" : "US crude oil inventories (EIA)";
+  if (e.status !== "ok" || !opt || !e.history) {
+    return (
+      <section className="panel">
+        <h2 className="eyebrow">{title}</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Inventory data was not available at the last update. Forecasts do not use it.
+        </p>
+      </section>
+    );
+  }
+  const ab = e.ablation?.[h];
+  const used = e.used_in_model?.[h] ?? false;
+  return (
+    <section className="panel">
+      <h2 className="eyebrow">{title}</h2>
+      <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+        Weekly stocks compared with the average of the same week over the previous five years.
+      </p>
+      <Chart option={opt} height={190} label={`${d.name} inventories versus the 5-year average`} />
+      <div style={{ marginTop: 12 }}>
+        <div className="kv"><span className="muted">Versus 5-year average</span><b>{e.dev == null ? "—" : pct(e.dev)}</b></div>
+        <div className="kv"><span className="muted">Week ending</span><b>{dateShort(e.observed_at!)}</b></div>
+      </div>
+      <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+        {e.sentence} Weekly reports come out a few days after the week ends, so the model only treats them as
+        known from {dateShort(e.known_at!)}.
+      </p>
+      <h3 style={{ fontSize: 14, margin: "16px 0 6px" }}>
+        Is it in the {HORIZON_ADJ[h]} model? <span className={used ? "up" : ""}>{used ? "Yes" : "No, context only"}</span>
+      </h3>
+      {ab?.available ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Same dates, same method</th><th className="num">Without inventories</th><th className="num">With inventories</th></tr></thead>
+              <tbody>
+                <tr><td>Brier score ({ab.n} forecasts)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
+                <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: "10px 0 0", fontWeight: 600 }}>
+            {used
+              ? "Inventories improved out-of-sample accuracy convincingly, so they are part of this model."
+              : "Inventories did not improve out-of-sample accuracy convincingly, so they are shown as context only."}
+          </p>
+          {!used && ab.reasons && (
+            <ul className="list" style={{ fontSize: 13 }}>{ab.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+        </>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>Not enough inventory history to test it.</p>
       )}
     </section>
   );
