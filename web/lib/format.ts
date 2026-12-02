@@ -31,6 +31,12 @@ export function dateTimeUtc(iso: string): string {
   return `${dateLong(iso.slice(0, 10))}, ${iso.slice(11, 16)} UTC`;
 }
 
+/** "2026-12-01" -> "Dec ’26" (ejes de series de varios años). */
+export function dateMonthYear(iso: string): string {
+  const [y, m] = iso.split("-").map(Number);
+  return `${MONTHS[m - 1]} ’${String(y).slice(2)}`;
+}
+
 export function dateLong(iso: string): string {
   return `${dateShort(iso)}, ${iso.slice(0, 4)}`;
 }

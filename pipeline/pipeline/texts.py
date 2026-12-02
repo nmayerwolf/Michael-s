@@ -54,18 +54,19 @@ def positioning(rank: float | None) -> str | None:
     return "Fund positioning is not extreme in either direction."
 
 
-INVENTORY_LABEL = {"crude": "US crude oil inventories", "gas": "US natural gas storage"}
+# (sujeto con verbo, posesivo): concordancia de numero
+INVENTORY_LABEL = {"crude": ("US crude oil inventories are", "their"), "gas": ("US natural gas storage is", "its")}
 
 
 def inventories(kind: str | None, dev: float | None) -> str | None:
     """Frase sobre inventarios EIA vs el promedio estacional de 5 anios (dev = fraccion, ej. 0.04)."""
     if kind is None or dev is None:
         return None
-    label = INVENTORY_LABEL[kind]
+    label, poss = INVENTORY_LABEL[kind]
     if abs(dev) < 0.02:
-        return f"{label} are close to their 5-year seasonal average."
+        return f"{label} close to {poss} 5-year seasonal average."
     side = "above" if dev > 0 else "below"
-    return f"{label} are {abs(dev) * 100:.0f}% {side} their 5-year seasonal average."
+    return f"{label} {abs(dev) * 100:.0f}% {side} {poss} 5-year seasonal average."
 
 
 CROP_LABEL = {"SOYBEANS": "soybean", "CORN": "corn", "WHEAT": "winter wheat"}

@@ -158,3 +158,12 @@ def test_sin_clave_en_modo_real_se_avisa(monkeypatch, capsys):
     monkeypatch.delenv("EIA_API_KEY", raising=False)
     out = run_mod.run_eia(False, ["wti", "gold"])
     assert out == {"wti": None} and "EIA_API_KEY" in capsys.readouterr().err
+
+
+def test_frases_de_inventarios_concuerdan_en_numero():
+    from pipeline import texts
+
+    assert texts.inventories("gas", 0.02) == "US natural gas storage is 2% above its 5-year seasonal average."
+    assert texts.inventories("crude", -0.034) == "US crude oil inventories are 3% below their 5-year seasonal average."
+    assert texts.inventories("gas", 0.005) == "US natural gas storage is close to its 5-year seasonal average."
+    assert texts.inventories(None, 0.1) is None and texts.inventories("gas", None) is None

@@ -313,7 +313,7 @@ function Positioning({ d, h }: { d: Detail; h: HorizonKey }) {
         <>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Same dates, same method</th><th className="num">Without positioning</th><th className="num">With positioning</th></tr></thead>
+              <thead><tr><th>Same dates and method</th><th className="num">Without</th><th className="num">With</th></tr></thead>
               <tbody>
                 <tr><td>Brier score ({ab.n} forecasts)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
                 <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>
@@ -373,7 +373,7 @@ function Inventories({ d, h, e }: { d: Detail; h: HorizonKey; e: EiaBlock }) {
         <>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Same dates, same method</th><th className="num">Without inventories</th><th className="num">With inventories</th></tr></thead>
+              <thead><tr><th>Same dates and method</th><th className="num">Without</th><th className="num">With</th></tr></thead>
               <tbody>
                 <tr><td>Brier score ({ab.n} forecasts)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
                 <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>
@@ -434,7 +434,7 @@ function CropCondition({ d, h, u }: { d: Detail; h: HorizonKey; u: UsdaBlock }) 
         <>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Same dates, same method</th><th className="num">Without crop condition</th><th className="num">With crop condition</th></tr></thead>
+              <thead><tr><th>Same dates and method</th><th className="num">Without</th><th className="num">With</th></tr></thead>
               <tbody>
                 <tr><td>Brier score ({ab.n} forecasts, in season)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
                 <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>

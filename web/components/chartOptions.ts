@@ -1,7 +1,7 @@
 // Constructores de opciones de ECharts (funciones puras).
 import type { ChartOption } from "./Chart";
 import type { Detail, FanPoint } from "@/lib/types";
-import { dateShort, price } from "@/lib/format";
+import { dateMonthYear, dateShort, price } from "@/lib/format";
 
 const GREEN = "#1F6B4F";
 const RED = "#B8503F";
@@ -163,7 +163,7 @@ export function cropOption(h: { date: string[]; ge: number[] }): ChartOption {
     animation: false,
     grid: { ...GRID, left: 48 },
     tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v.toFixed(0)}%` },
-    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateShort(v) } },
+    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateMonthYear(v) } },
     yAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: "#edf0ee" } } },
     series: [{
       name: "Good or excellent", type: "line", data: h.ge.map((v) => +(v * 100).toFixed(1)), symbol: "none",
@@ -177,7 +177,7 @@ export function inventoryOption(h: { date: string[]; dev: number[] }): ChartOpti
     animation: false,
     grid: { ...GRID, left: 48 },
     tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%` },
-    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateShort(v) } },
+    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateMonthYear(v) } },
     yAxis: { type: "value", axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: "#edf0ee" } } },
     series: [{
       name: "Versus 5-year average", type: "line", data: h.dev.map((v) => +(v * 100).toFixed(2)), symbol: "none",
@@ -192,7 +192,7 @@ export function positioningOption(h: { date: string[]; mm_net_oi: number[] }): C
     animation: false,
     grid: { ...GRID, left: 48 },
     tooltip: { trigger: "axis", valueFormatter: (v: number) => `${v.toFixed(1)}%` },
-    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateShort(v) } },
+    xAxis: { type: "category", data: h.date, boundaryGap: false, axisLabel: { hideOverlap: true, formatter: (v: string) => dateMonthYear(v) } },
     yAxis: { type: "value", axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: { lineStyle: { color: "#edf0ee" } } },
     series: [{
       name: "Funds net position", type: "line", data: h.mm_net_oi.map((v) => +(v * 100).toFixed(2)), symbol: "none",
