@@ -1,0 +1,38 @@
+name: nightly
+
+# Corre el pipeline cada noche (lun-vie, tras el cierre de EE.UU.) y a mano.
+on:
+  schedule:
+    - cron: "30 23 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Tests
+        working-directory: pipeline
+        run: uv run pytest
+      - name: Pipeline
+        working-directory: pipeline
+        run: uv run python -m pipeline.run
+      - name: Commit de /data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then
+            echo "Sin cambios en /data"
+          else
+            git commit -m "datos: actualizacion nocturna $(date -u +%F)"
+            git push
+          fi
