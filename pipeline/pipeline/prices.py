@@ -1,0 +1,74 @@
+"""Precios diarios: descarga (Yahoo via yfinance), validacion y datos de ejemplo."""
+import zlib
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+COLS = ["date", "open", "high", "low", "close", "volume"]
+
+
+def fetch_yahoo(ticker: str) -> pd.DataFrame:
+    import yfinance as yf
+
+    df = yf.download(ticker, period="max", interval="1d", auto_adjust=False, progress=False)
+    if df is None or df.empty:
+        raise RuntimeError(f"Yahoo no devolvio datos para {ticker}")
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = df.columns.get_level_values(0)
+    df = df.reset_index()
+    df.columns = [str(c).lower() for c in df.columns]
+    return df[COLS]
+
+
+def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[str]]:
+    """Limpia y devuelve (df, advertencias). Falla si los datos no sirven."""
+    warnings: list[str] = []
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.tz_localize(None).dt.normalize()
+    n0 = len(df)
+    df = df.dropna(subset=["close"]).drop_duplicates("date", keep="last").sort_values("date")
+    if len(df) < n0:
+        warnings.append(f"se descartaron {n0 - len(df)} filas (NaN o fechas duplicadas)")
+    if (df["close"] <= 0).any():
+        raise ValueError("hay precios de cierre <= 0")
+    if len(df) < min_rows:
+        raise ValueError(f"muy pocos datos: {len(df)} filas (minimo {min_rows})")
+    gaps = df["date"].diff().dt.days
+    if (gaps > 10).any():
+        warnings.append(f"{int((gaps > 10).sum())} huecos de mas de 10 dias")
+    jumps = df["close"].pct_change().abs()
+    if (jumps > 0.2).any():
+        warnings.append(f"{int((jumps > 0.2).sum())} saltos diarios > 20%")
+    df = df.reset_index(drop=True)
+    # El cierre se conoce al terminar el dia: lo tratamos como conocido al dia siguiente.
+    df["known_at"] = df["date"] + pd.Timedelta(days=1)
+    return df, warnings
+
+
+def synthetic(name: str, end: str = "2026-12-01") -> pd.DataFrame:
+    """Serie sintetica reproducible. SOLO para probar el sistema, no son precios reales."""
+    rng = np.random.default_rng(zlib.crc32(name.encode()))
+    dates = pd.bdate_range("2000-01-03", end)
+    n = len(dates)
+    doy = dates.dayofyear.to_numpy()
+    seasonal = 0.0002 * np.sin(2 * np.pi * doy / 365.25)
+    ret = rng.normal(0.0, 0.014, n) + seasonal
+    close = 500.0 * np.exp(np.cumsum(ret))
+    noise = rng.normal(0, 0.004, (n, 2))
+    high = close * (1 + np.abs(noise[:, 0]))
+    low = close * (1 - np.abs(noise[:, 1]))
+    open_ = np.r_[close[0], close[:-1]]
+    vol = rng.integers(50_000, 200_000, n)
+    return pd.DataFrame(
+        {"date": dates, "open": open_, "high": high, "low": low, "close": close, "volume": vol}
+    )
+
+
+def save(df: pd.DataFrame, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+
+
+def load(path: Path) -> pd.DataFrame:
+    return pd.read_parquet(path)
