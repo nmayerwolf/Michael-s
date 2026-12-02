@@ -43,7 +43,18 @@ def _near(dist: float, tol: float = 0.02) -> str:
     return "close to" if abs(dist) < tol else ("above" if dist > 0 else "below")
 
 
-def story(name: str, group: str, stats: dict) -> dict:
+def positioning(rank: float | None) -> str | None:
+    """Frase sobre el posicionamiento de fondos (percentil dentro de los ultimos 3 anios)."""
+    if rank is None:
+        return None
+    if rank >= 0.8:
+        return "Funds are more bullish than usual (top fifth of the past 3 years)."
+    if rank <= 0.2:
+        return "Funds are more bearish than usual (bottom fifth of the past 3 years)."
+    return "Fund positioning is not extreme in either direction."
+
+
+def story(name: str, group: str, stats: dict, cot_rank: float | None = None) -> dict:
     """Bloques 'what is happening / why / risks'. stats: ret42, dist50, dist200, mom21, vol60."""
     nm = plain_name(name)
     sideways = abs(stats["ret42"]) < 0.5 * stats["vol60"] * (42**0.5)
@@ -61,6 +72,9 @@ def story(name: str, group: str, stats: dict) -> dict:
         f"Price is {above200} its long-term (200-day) average, "
         f"and its momentum over the past month is {mom}."
     )
+    pos = positioning(cot_rank)
+    if pos:
+        why += " " + pos
     return {"what": what, "why": why, "risks": GROUP_RISKS[group]}
 
 

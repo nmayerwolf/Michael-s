@@ -18,6 +18,7 @@ from pipeline import ledger, texts
 from pipeline.backtest import MIN_TESTS
 from pipeline.config import GROUPS, HORIZONS, MODEL_VERSION
 
+RANK_WEEKS = 156
 SERIES_ROWS = 504  # ~2 anios de dias habiles para los graficos
 SPARK_ROWS = 60
 GROUP_NAMES = {"agriculture": "Agriculture", "energy": "Energy", "metals": "Metals"}
@@ -89,13 +90,35 @@ def market_stats(feat: pd.DataFrame) -> dict:
     }
 
 
+def cot_block(cot: pd.DataFrame | None, cf: pd.DataFrame | None, cmps: dict, used: dict) -> dict:
+    """Contexto de posicionamiento (CFTC) + resultado de la prueba con/sin COT por horizonte."""
+    if cot is None or cf is None:
+        return {"cot": {"status": "unavailable"}}
+    last = cf.iloc[-1]
+    hist = cf.iloc[-RANK_WEEKS:]
+    rank = None if pd.isna(last["mm_rank3y"]) else float(last["mm_rank3y"])
+    return {"cot": {
+        "status": "ok",
+        "observed_at": pd.Timestamp(last["cot_observed_at"]).date().isoformat(),
+        "known_at": pd.Timestamp(last["cot_known_at"]).date().isoformat(),
+        "mm_net_oi": float(last["mm_net_oi"]), "mm_rank3y": rank,
+        "mm_chg4w": None if pd.isna(last["mm_chg4w"]) else float(last["mm_chg4w"]),
+        "pm_net_oi": float(last["pm_net_oi"]),
+        "sentence": texts.positioning(rank),
+        "history": {"date": [d.date().isoformat() for d in hist["cot_observed_at"]],
+                    "mm_net_oi": hist["mm_net_oi"].tolist()},
+        "used_in_model": used, "ablation": cmps,
+    }}
+
+
 def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
-                 fcs: dict, bts: dict) -> tuple[dict, dict]:
+                 fcs: dict, bts: dict, fundamentals: dict | None = None) -> tuple[dict, dict]:
     """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
     c = df["close"]
     last, prev = float(c.iloc[-1]), float(c.iloc[-2])
     stats = market_stats(feat)
-    story = texts.story(cfg["name"], cfg["group"], stats)
+    cot = (fundamentals or {}).get("cot", {})
+    story = texts.story(cfg["name"], cfg["group"], stats, cot.get("mm_rank3y"))
     per_h = {}
     for h in HORIZONS:
         f = fcs[h]
@@ -112,7 +135,7 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
         "last_date": pd.Timestamp(df["date"].iloc[-1]).date().isoformat(),
     }
     detail = {**head, "story": story, "horizons": per_h, "series": series,
-              "seasonality": ind.seasonality(df)}
+              "seasonality": ind.seasonality(df), "fundamentals": fundamentals or {"cot": {"status": "unavailable"}}}
     summary = {
         **head, "spark": [float(x) for x in c.iloc[-SPARK_ROWS:]],
         "outlook": {h: {"direction": fcs[h]["direction"],

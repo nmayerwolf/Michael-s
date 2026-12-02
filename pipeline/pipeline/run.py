@@ -2,7 +2,9 @@
 
 Orden: descarga y validacion (de TODOS los mercados) -> indicadores -> backtest y pronostico
 -> registro solo-anexar -> resultados vencidos -> JSON de la web.
-Si una fuente falla se aborta con error: nunca se inventan datos.
+Si la fuente de PRECIOS falla se aborta con error: nunca se inventan datos.
+Si falla la de posicionamiento (CFTC) se sigue con el modelo de solo precios y se avisa fuerte;
+el registro anota en `inputs` que insumos uso cada pronostico.
 """
 import argparse
 import sys
@@ -10,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pipeline import backtest, export, forecast, ledger, prices
+from pipeline import backtest, cot, export, forecast, ledger, prices
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
 
 BACKFILL_WEEKS = 12  # solo --sample: semanas de historia con las que se inicializa el registro
@@ -33,6 +35,24 @@ def run_prices(sample: bool, only: list[str]) -> dict[str, pd.DataFrame]:
     return dfs
 
 
+def run_cot(sample: bool, only: list[str]) -> dict[str, pd.DataFrame | None]:
+    """Descarga y valida COT. Un fallo degrada a None (sin COT) con aviso visible, no aborta."""
+    conn = cot.SampleCotConnector() if sample else cot.CotConnector()
+    out: dict[str, pd.DataFrame | None] = {}
+    for key in only:
+        try:
+            df, warns = conn.validate(conn.fetch(COMMODITIES[key]["cot_code"]))
+        except Exception as e:  # noqa: BLE001 - CFTC caida: seguir sin COT, avisando
+            print(f"[cot] AVISO {key}: sin posicionamiento hoy ({e})", file=sys.stderr, flush=True)
+            out[key] = None
+            continue
+        out[key] = df
+        print(f"[cot] {key}: {len(df)} reportes hasta {df['observed_at'].iloc[-1].date()}", flush=True)
+        for w in warns:
+            print(f"[cot] {key}: aviso: {w}", flush=True)
+    return out
+
+
 def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
     """Datos de ejemplo: pronosticos semanales pasados, calculados punto a punto (causales)."""
     n = len(feat)
@@ -42,25 +62,32 @@ def _backfill_sample(fc_path: Path, key: str, feat: pd.DataFrame) -> None:
             ledger.add_forecast(fc_path, key, forecast.forecast_at(feat, i, h))
 
 
-def run_markets(dfs: dict[str, pd.DataFrame], sample: bool) -> None:
+def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | None], sample: bool) -> None:
     base = data_dir(sample)
     fc_path, out_path = base / "ledger" / "forecasts.jsonl", base / "ledger" / "outcomes.jsonl"
     seed = sample and not fc_path.exists()
     markets = []
     for key, df in dfs.items():
-        feat = forecast.build_features(df)
+        cot_df = cots.get(key)
+        cf = cot.weekly_features(cot_df) if cot_df is not None else None
+        feat = forecast.build_features(df, cf)
         n = len(feat)
         if seed:
             _backfill_sample(fc_path, key, feat)
-        fcs, bts = {}, {}
+        fcs, bts, cmps, used = {}, {}, {}, {}
         for h in HORIZONS:
-            bt = backtest.run_backtest(df, h, feat)
+            # ablacion pareada: el COT entra al modelo solo si mejora de forma convincente
+            cmp = backtest.compare_cot(feat, h) if cf is not None else {"available": False, "adopt": False}
+            use = bool(cmp["adopt"])
+            bt = backtest.run_backtest(df, h, feat, use_cot=use)
             f = forecast.forecast_at(feat, n - 1, h, skill=bt["skill_component"],
-                                     gate_passed=bt["gate"]["passed"])
+                                     gate_passed=bt["gate"]["passed"], use_cot=use)
             ledger.add_forecast(fc_path, key, f)
-            fcs[h], bts[h] = f, bt
-        markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts))
-        print(f"[forecast] {key}: 1W {fcs['1W']['direction']}, 3M {fcs['3M']['direction']}", flush=True)
+            fcs[h], bts[h], cmps[h], used[h] = f, bt, cmp, use
+        fund = export.cot_block(cot_df, cf, cmps, used)
+        markets.append(export.build_market(key, COMMODITIES[key], df, feat, fcs, bts, fund))
+        print(f"[forecast] {key}: 1W {fcs['1W']['direction']}, 3M {fcs['3M']['direction']}"
+              f" | COT en modelo: {used}", flush=True)
     new = ledger.resolve_outcomes(fc_path, out_path, dfs)
     print(f"[ledger] {len(new)} resultados nuevos", flush=True)
     errors = ledger.verify(fc_path) + ledger.verify(out_path)
@@ -81,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         dfs = run_prices(args.sample, args.only)
-        run_markets(dfs, args.sample)
+        run_markets(dfs, run_cot(args.sample, args.only), args.sample)
     except Exception as e:  # noqa: BLE001 - fuente caida o datos invalidos: abortar, no inventar
         print(f"ERROR: {e}", file=sys.stderr)
         return 1

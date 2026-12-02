@@ -101,3 +101,30 @@ def test_clean_maneja_nan_y_numpy():
     r = export.clean({"a": float("nan"), "b": np.float64(1.23456789), "c": np.int64(3),
                       "d": pd.Timestamp("2024-01-02")})
     assert r == {"a": None, "b": 1.234568, "c": 3, "d": "2024-01-02"}
+
+
+def test_bloque_de_fundamentals(out):
+    d = _j(out / "export" / "commodity" / "soybeans.json")
+    c = d["fundamentals"]["cot"]
+    assert c["status"] == "ok"
+    assert c["known_at"] > c["observed_at"]  # se conoce despues de la fecha que describe
+    assert 0 <= c["mm_rank3y"] <= 1 and len(c["history"]["date"]) == len(c["history"]["mm_net_oi"]) == 156
+    assert set(c["used_in_model"]) == {"1W", "3M"} and c["ablation"]["3M"]["available"]
+    assert c["sentence"] in d["story"]["why"]  # la frase de posicionamiento llega a la vista Simple
+    assert texts.words(d["story"]["why"]) <= texts.MAX_WORDS
+
+
+def test_si_falla_la_cftc_se_sigue_sin_cot_y_se_avisa(tmp_path, monkeypatch, capsys):
+    from pipeline import cot
+
+    def boom(self, code):
+        raise RuntimeError("CFTC caida")
+
+    monkeypatch.setattr(run_mod, "data_dir", lambda sample: tmp_path)
+    monkeypatch.setattr(cot.SampleCotConnector, "fetch", boom)
+    assert run_mod.main(["--sample", "--only", "gold"]) == 0
+    assert "AVISO gold" in capsys.readouterr().err
+    d = _j(tmp_path / "export" / "commodity" / "gold.json")
+    assert d["fundamentals"]["cot"]["status"] == "unavailable"
+    assert d["horizons"]["3M"]["forecast"]["inputs"]["cot"] is False
+    assert "Funds" not in d["story"]["why"] and "positioning" not in d["story"]["why"]
