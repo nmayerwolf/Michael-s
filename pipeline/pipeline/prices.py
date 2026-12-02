@@ -98,6 +98,18 @@ def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[
     return df, warnings
 
 
+CLOSE_HOUR_UTC = 23  # los futuros cierran ~22:00 UTC: antes de las 23:00 la barra del dia es parcial
+
+
+def drop_incomplete(df: pd.DataFrame, now: pd.Timestamp | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """Descarta barras de un dia que aun no cerro: su 'cierre' seria un precio intradia en vivo."""
+    now = pd.Timestamp.now("UTC").tz_localize(None) if now is None else pd.Timestamp(now)
+    done = df["date"] + pd.Timedelta(hours=CLOSE_HOUR_UTC) <= now
+    n = int((~done).sum())
+    warns = [f"se descartaron {n} barras de un dia aun no cerrado"] if n else []
+    return df[done].reset_index(drop=True), warns
+
+
 def synthetic(name: str, end: str = "2026-12-01", last_price: float | None = None) -> pd.DataFrame:
     """Serie sintetica reproducible. SOLO para probar el sistema, no son precios reales."""
     rng = np.random.default_rng(zlib.crc32(name.encode()))

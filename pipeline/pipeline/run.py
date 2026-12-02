@@ -27,6 +27,9 @@ def run_prices(sample: bool, only: list[str]) -> dict[str, pd.DataFrame]:
         c = COMMODITIES[key]
         raw = conn.fetch(key, last_price=c["sample_price"]) if sample else conn.fetch(c["ticker"])
         df, warns = conn.validate(raw)
+        if not sample:  # solo datos reales: nunca registrar un pronostico con una barra parcial
+            df, w2 = prices.drop_incomplete(df)
+            warns += w2
         prices.save(df, out_dir / f"{key}.parquet")
         dfs[key] = df
         print(f"[prices] {key}: {len(df)} filas hasta {df['date'].iloc[-1].date()}", flush=True)

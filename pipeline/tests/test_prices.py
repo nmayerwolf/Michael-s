@@ -79,3 +79,20 @@ def test_run_aborta_si_la_fuente_falla(monkeypatch, tmp_path):
     monkeypatch.setattr(prices.YahooConnector, "fetch", boom)
     assert main(["--only", "soybeans"]) == 1
     assert not list(tmp_path.rglob("*.parquet"))
+
+
+def test_drop_incomplete_descarta_la_barra_del_dia_en_curso():
+    df, _ = prices.validate(_df())
+    ult = df["date"].iloc[-1]
+    # a las 08:19 UTC del dia siguiente a la ultima barra, la barra de "hoy" aun no cerro
+    antes, w = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=8))
+    assert len(antes) == len(df) - 1 and antes["date"].iloc[-1] < ult and w
+    # pasadas las 23:00 UTC de su fecha la barra se considera cerrada
+    despues, w2 = prices.drop_incomplete(df, now=ult + pd.Timedelta(hours=23, minutes=30))
+    assert len(despues) == len(df) and not w2
+
+
+def test_drop_incomplete_no_toca_barras_viejas():
+    df, _ = prices.validate(_df())
+    out, w = prices.drop_incomplete(df, now=df["date"].iloc[-1] + pd.Timedelta(days=30))
+    assert out.equals(df.reset_index(drop=True)) and not w
