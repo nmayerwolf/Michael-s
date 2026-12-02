@@ -204,6 +204,7 @@ export interface Detail {
     macd_hist: (number | null)[];
   };
   seasonality: { week: number; mean: number; std: number; n: number }[];
+  price_adjustment?: { rolls: number }; // solo datos reales de granos y gas natural
   fundamentals?: { cot: CotBlock; eia?: EiaBlock; usda?: UsdaBlock }; // ausente en exports anteriores a v1.1; eia solo en energia, usda solo en agricultura
 }
 

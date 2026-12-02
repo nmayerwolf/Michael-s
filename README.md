@@ -94,6 +94,16 @@ Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos d
   Mismo criterio de ablación (t >= 3). Cada dato se considera conocido 3 días después del domingo que describe.
 - Para agregar un mercado a estas fuentes: campos `cot_code`, `eia` (`crude` | `gas`) y `usda` (`commodity`, `class`) en `config.py`.
 
+## Cambios de contrato (roll) en series continuas
+
+Las series `=F` de Yahoo saltan al vencer cada contrato. Medido con datos reales: en maíz y soja, la mitad de los
+movimientos de más de 4σ caen en el ~2% de días que siguen a un vencimiento (en gas natural, 17 de 32 en el 5%).
+En petróleo y metales no se detecta efecto. `pipeline/pipeline/rolls.py` fija en 0 el retorno de esos días
+(granos CBOT: día hábil previo al 15 del mes de entrega; gas natural: 3 días hábiles antes del día 1) con un ajuste
+hacia atrás. El último precio nunca cambia, las features siguen siendo causales y la web avisa que el histórico está
+ajustado. Solo con datos reales; el campo `roll` de `config.py` activa la regla por mercado. Limitación: se pierde el
+movimiento real de ese día (típico < 1%) y no se corrige el roll "suave" (carry) de petróleo ni metales.
+
 ## Fuera de la v1.0
 
 Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA WASDE (el COT, los inventarios EIA y la condición de cultivos ya están, ver arriba), clima,

@@ -143,6 +143,12 @@ function Pro({ d, h }: { d: Detail; h: HorizonKey }) {
           <span style={{ ["--sw" as string]: "rgba(31,107,79,0.3)" }}>50% and 80% range</span>
         </div>
         <Chart option={opt} height={340} label={`${d.name} price with moving averages and forecast fan`} />
+        {d.price_adjustment && (
+          <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }}>
+            Past prices are adjusted so that contract rollovers do not look like market moves ({d.price_adjustment.rolls} since
+            the series began). The latest price is the actual quote.
+          </p>
+        )}
       </section>
       <div className="grid">
         <section className="panel">
