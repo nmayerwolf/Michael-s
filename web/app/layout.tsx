@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Header } from "@/components/Header";
+import { StaleBanner } from "@/components/StaleBanner";
 import { ViewProvider } from "@/components/ViewProvider";
 import { DISCLAIMER } from "@/lib/content";
 import { dateLong, dateTimeUtc } from "@/lib/format";
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <span className="muted">Updated each business day, around 09:00 UTC</span>
             </div>
           </div>
+          <StaleBanner generatedAt={meta.generated_at} />
           <main className="wrap">{children}</main>
           <footer className="footer">
             <div className="wrap">{DISCLAIMER}</div>

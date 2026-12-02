@@ -28,6 +28,11 @@ jobs:
         env:
           EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
           USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
+      - name: Compilar la web con los datos nuevos
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
       - name: Commit de /data
         run: |
           git config user.name "github-actions[bot]"
