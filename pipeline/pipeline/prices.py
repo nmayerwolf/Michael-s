@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+MAX_NONPOSITIVE = 5
 COLS = ["date", "open", "high", "low", "close", "volume"]
 
 
@@ -54,8 +55,15 @@ def validate(df: pd.DataFrame, min_rows: int = 500) -> tuple[pd.DataFrame, list[
     df = df.dropna(subset=["close"]).drop_duplicates("date", keep="last").sort_values("date")
     if len(df) < n0:
         warnings.append(f"se descartaron {n0 - len(df)} filas (NaN o fechas duplicadas)")
-    if (df["close"] <= 0).any():
-        raise ValueError("hay precios de cierre <= 0")
+    # Precios <= 0 (p. ej. WTI = -37.63 el 2020-04-20) no admiten retornos logaritmicos: se
+    # descartan con aviso explicito. Si son muchos, la fuente esta mal y se aborta.
+    bad = df["close"] <= 0
+    if bad.sum() > MAX_NONPOSITIVE:
+        raise ValueError(f"hay {int(bad.sum())} precios de cierre <= 0 (maximo tolerado {MAX_NONPOSITIVE})")
+    if bad.any():
+        dias = ", ".join(d.date().isoformat() for d in df.loc[bad, "date"])
+        warnings.append(f"se descartaron {int(bad.sum())} cierres <= 0 ({dias})")
+        df = df[~bad]
     if len(df) < min_rows:
         raise ValueError(f"muy pocos datos: {len(df)} filas (minimo {min_rows})")
     gaps = df["date"].diff().dt.days

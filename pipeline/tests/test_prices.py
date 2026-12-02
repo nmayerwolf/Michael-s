@@ -31,9 +31,18 @@ def test_validate_limpia_duplicados_y_nan():
     assert warns
 
 
-def test_validate_rechaza_precios_no_positivos():
+def test_validate_descarta_pocos_precios_no_positivos_con_aviso():
     df = _df()
-    df.loc[df.index[3], "close"] = 0.0
+    fecha = df["date"].iloc[3]
+    df.loc[df.index[3], "close"] = -37.63
+    out, warns = prices.validate(df)
+    assert fecha not in set(out["date"]) and (out["close"] > 0).all()
+    assert any("cierres <= 0" in w and fecha.date().isoformat() in w for w in warns)
+
+
+def test_validate_rechaza_muchos_precios_no_positivos():
+    df = _df()
+    df.loc[df.index[:10], "close"] = 0.0
     with pytest.raises(ValueError):
         prices.validate(df)
 
