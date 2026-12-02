@@ -77,7 +77,16 @@ directorio raíz (la web lee `../data`).
 
 Un grupo nuevo requiere además sumarlo a `GROUPS` (`config.py`), a los textos de `texts.py` y `export.py`, y a `web/lib/content.ts`.
 
+## Fundamentales (v1.1)
+
+- **COT (CFTC)**: posicionamiento semanal de fondos por mercado (`pipeline/pipeline/cot.py`, API pública sin clave).
+  Se muestra en la vista Profesional y una frase en la Simple. El Ridge solo lo usa si una ablación pareada
+  (mismas fechas, con vs sin COT) lo mejora de forma convincente (t >= 3); si no, queda como contexto.
+  Cada reporte se considera conocido 7 días después del martes que describe (nunca antes de publicarse).
+  Si la CFTC no responde, la corrida sigue con solo precios y avisa; el registro anota en `inputs` qué insumos usó.
+- Para agregar el código CFTC de un mercado nuevo: campo `cot_code` en `config.py`.
+
 ## Fuera de la v1.0
 
-Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales (USDA, EIA), COT, clima,
+Auth, usuarios, base de datos, IA conversacional, alertas, fundamentales USDA y EIA (el COT de la CFTC ya está, ver abajo), clima,
 curva de futuros, horizontes 6M/12M y otros mercados. Precios con `yfinance` (no oficial; solo uso no comercial).

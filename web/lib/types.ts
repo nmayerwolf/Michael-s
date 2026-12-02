@@ -84,6 +84,7 @@ export interface Forecast {
     capped_by_skill_gate: boolean;
   };
   status: "Experimental" | "Validated";
+  inputs?: { cot: boolean };
   invalidation: { id: string; text: string }[];
 }
 
@@ -130,6 +131,34 @@ export interface HorizonData {
   simple: SimpleTexts;
 }
 
+export interface CotAblation {
+  available: boolean;
+  adopt: boolean;
+  n?: number;
+  first_date?: string;
+  brier_without?: number;
+  brier_with?: number;
+  brier_change?: number;
+  t_stat?: number;
+  rmse_without?: number;
+  rmse_with?: number;
+  reasons?: string[];
+}
+
+export interface CotBlock {
+  status: "ok" | "unavailable";
+  observed_at?: string;
+  known_at?: string;
+  mm_net_oi?: number;
+  mm_rank3y?: number | null;
+  mm_chg4w?: number | null;
+  pm_net_oi?: number;
+  sentence?: string | null;
+  history?: { date: string[]; mm_net_oi: number[] };
+  used_in_model?: Record<HorizonKey, boolean>;
+  ablation?: Record<HorizonKey, CotAblation>;
+}
+
 export interface Detail {
   id: string;
   name: string;
@@ -149,6 +178,7 @@ export interface Detail {
     macd_hist: (number | null)[];
   };
   seasonality: { week: number; mean: number; std: number; n: number }[];
+  fundamentals?: { cot: CotBlock }; // ausente en exports anteriores a v1.1
 }
 
 export interface TrackRecord {

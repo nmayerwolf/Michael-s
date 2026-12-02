@@ -17,6 +17,11 @@ Referencias (solo lectura, no se editan):
 - Web (7 pantallas, ver mockups): Overview; páginas de categoría Agriculture / Energy / Metals (misma plantilla); página de Commodity con toggle Simple/Profesional (misma plantilla para los 9); Track record.
 - FUERA de v1.0: auth, usuarios, base de datos, IA conversacional, alertas, fundamentales (USDA, EIA, etc.), COT, clima, curva de futuros, horizontes 6M/12M, otros mercados.
   En la vista Profesional queda la caja "Coming next" con esos temas.
+- v1.1 (en curso, por pedido explícito): fundamentales por fuente. **COT de la CFTC ya incluido** (`pipeline/cot.py`):
+  contexto en la web (Profesional y una frase en Simple) y candidato a feature del Ridge. Solo entra al modelo si una ablación pareada
+  (mismas fechas, con vs sin COT) lo mejora con t >= 3; si no, queda como contexto. `known_at` = martes del reporte + 7 días
+  (conservador: feriados corren la publicación). Si la CFTC falla se sigue con solo precios y se avisa; `inputs` en el registro dice qué se usó.
+  Siguientes: EIA, USDA (necesitan clave de API).
   (v1.1: login con Google vía Auth.js + lista `ALLOWED_EMAILS`.)
 
 ## Stack

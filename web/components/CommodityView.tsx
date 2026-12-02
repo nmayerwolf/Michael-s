@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Chart } from "./Chart";
-import { macdOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
+import { macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
 import { Change, Chip, ConfidenceBars } from "./ui";
 import { useView } from "./ViewProvider";
 import { PRO_COMING_NEXT } from "@/lib/content";
 import { HORIZON_ADJ, HORIZON_LABEL, dateLong, dateShort, level, pct, price } from "@/lib/format";
-import type { Detail, HorizonKey } from "@/lib/types";
+import type { CotBlock, Detail, HorizonKey } from "@/lib/types";
+import { pctInt } from "@/lib/format";
 
 export function CommodityView({ d }: { d: Detail }) {
   const { mode } = useView();
@@ -222,6 +223,8 @@ function Pro({ d, h }: { d: Detail; h: HorizonKey }) {
         </p>
       </section>
 
+      <Positioning d={d} h={h} />
+
       <section className="panel">
         <h2 className="eyebrow">Backtest · walk-forward, non-overlapping</h2>
         <div className="table-wrap">
@@ -259,5 +262,68 @@ function Pro({ d, h }: { d: Detail; h: HorizonKey }) {
         <ul>{PRO_COMING_NEXT.map((x) => <li key={x}>{x}</li>)}</ul>
       </section>
     </div>
+  );
+}
+
+function Positioning({ d, h }: { d: Detail; h: HorizonKey }) {
+  const c: CotBlock = d.fundamentals?.cot ?? { status: "unavailable" };
+  const opt = useMemo(() => (c.history ? positioningOption(c.history) : null), [c.history]);
+  if (c.status !== "ok" || !opt || !c.history) {
+    return (
+      <section className="panel">
+        <h2 className="eyebrow">Fund positioning (CFTC)</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          Fund positioning data was not available at the last update. Forecasts use prices only.
+        </p>
+      </section>
+    );
+  }
+  const ab = c.ablation?.[h];
+  const used = c.used_in_model?.[h] ?? false;
+  const signed = (x: number | null | undefined) => (x == null ? "—" : pct(x));
+  return (
+    <section className="panel">
+      <h2 className="eyebrow">Fund positioning (CFTC)</h2>
+      <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+        Net position of funds (managed money) as a share of open interest, weekly.
+      </p>
+      <Chart option={opt} height={190} label={`${d.name} fund net position, last 3 years`} />
+      <div style={{ marginTop: 12 }}>
+        <div className="kv"><span className="muted">Net position</span><b>{signed(c.mm_net_oi)}</b></div>
+        <div className="kv"><span className="muted">Versus its 3-year range</span><b>{c.mm_rank3y == null ? "—" : `${pctInt(c.mm_rank3y)} percentile`}</b></div>
+        <div className="kv"><span className="muted">Change over 4 weeks</span><b>{signed(c.mm_chg4w)}</b></div>
+        <div className="kv"><span className="muted">Positions as of</span><b>{dateShort(c.observed_at!)}</b></div>
+      </div>
+      <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+        {c.sentence} Reports describe Tuesday and are published days later, so the model only treats them as known
+        from {dateShort(c.known_at!)}.
+      </p>
+      <h3 style={{ fontSize: 14, margin: "16px 0 6px" }}>
+        Is it in the {HORIZON_ADJ[h]} model? <span className={used ? "up" : ""}>{used ? "Yes" : "No, context only"}</span>
+      </h3>
+      {ab?.available ? (
+        <>
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Same dates, same method</th><th className="num">Without positioning</th><th className="num">With positioning</th></tr></thead>
+              <tbody>
+                <tr><td>Brier score ({ab.n} forecasts)</td><td className="num">{ab.brier_without?.toFixed(4)}</td><td className="num">{ab.brier_with?.toFixed(4)}</td></tr>
+                <tr><td>RMSE</td><td className="num">{ab.rmse_without?.toFixed(4)}</td><td className="num">{ab.rmse_with?.toFixed(4)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: "10px 0 0", fontWeight: 600 }}>
+            {used
+              ? "Positioning improved out-of-sample accuracy convincingly, so it is part of this model."
+              : "Positioning did not improve out-of-sample accuracy convincingly, so it is shown as context only."}
+          </p>
+          {!used && ab.reasons && (
+            <ul className="list" style={{ fontSize: 13 }}>{ab.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+          )}
+        </>
+      ) : (
+        <p className="muted" style={{ margin: 0 }}>Not enough positioning history to test it.</p>
+      )}
+    </section>
   );
 }

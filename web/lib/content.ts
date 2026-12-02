@@ -53,7 +53,6 @@ export const COMING_NEXT: Record<string, string[]> = {
 // Caja "Coming next" de la vista Profesional: temas fuera de la v1.0.
 export const PRO_COMING_NEXT = [
   "Supply and demand, stock-to-use (USDA)",
-  "Fund positioning (CFTC)",
   "Futures curve and spreads",
   "Weather and crop conditions",
   "6 and 12-month scenarios",
