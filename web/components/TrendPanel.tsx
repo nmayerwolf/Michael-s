@@ -1,5 +1,6 @@
 "use client";
 // Tendencia del mercado en 4 plazos: lectura, argumentos y la historia propia de ese commodity.
+// Simple: version corta en lenguaje llano. Profesional: cada lectura con su puntaje y todo el contexto.
 import { useState } from "react";
 import { TrendChip } from "./ui";
 import { useView } from "./ViewProvider";
@@ -56,6 +57,45 @@ function Context({ items }: { items: ContextItem[] }) {
   );
 }
 
+const TAG = (v: number) => (v > 0 ? "▲ Higher" : "▼ Lower");
+
+function Points({ items }: { items: { id: string; vote: number; text: string }[] }) {
+  return (
+    <ul className="points">
+      {items.map((x) => (
+        <li key={x.id}>
+          <span className={`vote ${VOTE_CLASS(x.vote)}`}>{Math.abs(x.vote) < 0.25 ? "• Neutral" : TAG(x.vote)}</span>
+          <span>{x.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Vista Simple: por que, que mas se mira (solo lo que se aparta de lo normal) y riesgos. */
+function PlainReasons({ tech, others, risks }: { tech: TrendDriver[]; others: { id: string; vote: number; text: string }[]; risks: string }) {
+  const notable = others.filter((x) => Math.abs(x.vote) >= 0.25);
+  return (
+    <div className="stack" style={{ gap: 16 }}>
+      <div>
+        <b>Why</b>
+        <Points items={tech} />
+      </div>
+      <div>
+        <b>Other things we watch</b>
+        <p className="muted" style={{ margin: "2px 0 0", fontSize: 13 }}>Weather, economy and supply. They do not change the trend.</p>
+        {notable.length ? <Points items={notable} /> : (
+          <p style={{ margin: "6px 0 0" }}>{others.length ? "Nothing stands out from normal right now." : "No data was available at the last update."}</p>
+        )}
+      </div>
+      <div>
+        <b>Main risks</b>
+        <p style={{ margin: "4px 0 0" }}>{risks}</p>
+      </div>
+    </div>
+  );
+}
+
 export function TrendPanel({ d }: { d: Detail }) {
   const { mode } = useView();
   const [k, setK] = useState<TrendKey>("3M");
@@ -78,11 +118,15 @@ export function TrendPanel({ d }: { d: Detail }) {
       </div>
       <h3 className="trend-headline">{t.text.headline}</h3>
       <div className="grid" style={{ marginTop: 12 }}>
-        <div className="stack" style={{ gap: 14 }}>
-          <Reasons title="Price action (sets the trend)" items={tech} pro={pro} />
-          <Reasons title="Fundamentals (context only)" items={fund} pro={pro} />
-          {!fund.length && <p className="muted" style={{ margin: 0 }}>No fundamentals data was available at the last update.</p>}
-        </div>
+        {pro ? (
+          <div className="stack" style={{ gap: 14 }}>
+            <Reasons title="Price action (sets the trend)" items={tech} pro={pro} />
+            <Reasons title="Fundamentals (context only)" items={fund} pro={pro} />
+            {!fund.length && <p className="muted" style={{ margin: 0 }}>No fundamentals data was available at the last update.</p>}
+          </div>
+        ) : (
+          <PlainReasons tech={tech} others={[...fund, ...(d.context ?? [])]} risks={d.story.risks} />
+        )}
         <div className="trend-history">
           <b>What history says: {t.text.verdict}</b>
           <p style={{ margin: "6px 0 10px" }}>{t.text.testing}</p>
@@ -100,7 +144,7 @@ export function TrendPanel({ d }: { d: Detail }) {
           </p>
         </div>
       </div>
-      <Context items={d.context ?? []} />
+      {pro && <Context items={d.context ?? []} />}
     </section>
   );
 }

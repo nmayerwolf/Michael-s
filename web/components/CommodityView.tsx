@@ -15,19 +15,10 @@ import { pctInt } from "@/lib/format";
 export function CommodityView({ d }: { d: Detail }) {
   const { mode } = useView();
   const [h, setH] = useState<HorizonKey>("3M");
+  const [open, setOpen] = useState(false);
   const hz = d.horizons[h];
-  return (
+  const forecast = (
     <>
-      <Link href={`/${d.group}`} className="back">← {d.group[0].toUpperCase() + d.group.slice(1)}</Link>
-      <div className="head-row">
-        <h1 className="h1">{d.name}</h1>
-        <span className="price">{price(d.last_close)}</span>
-        <span className="muted">{d.unit}</span>
-        <Change value={d.change_pct} />
-        <span className="muted" style={{ fontSize: 13 }}>· Closing price, data as of {dateShort(d.last_date)}</span>
-      </div>
-      <TrendPanel d={d} />
-      <h2 className="eyebrow">Statistical forecast</h2>
       <div className="tabs" role="group" aria-label="Forecast horizon">
         {(["1W", "3M"] as const).map((k) => (
           <button key={k} type="button" aria-pressed={h === k} onClick={() => setH(k)}>
@@ -40,6 +31,36 @@ export function CommodityView({ d }: { d: Detail }) {
         {hz.forecast.status === "Experimental" ? "Experimental forecast · " : ""}
         Target date {dateLong(hz.forecast.target_date)}
       </p>
+    </>
+  );
+  return (
+    <>
+      <Link href={`/${d.group}`} className="back">← {d.group[0].toUpperCase() + d.group.slice(1)}</Link>
+      <div className="head-row">
+        <h1 className="h1">{d.name}</h1>
+        <span className="price">{price(d.last_close)}</span>
+        <span className="muted">{d.unit}</span>
+        <Change value={d.change_pct} />
+        <span className="muted" style={{ fontSize: 13 }}>· Closing price, data as of {dateShort(d.last_date)}</span>
+      </div>
+      <TrendPanel d={d} />
+      {mode === "simple" ? (
+        // En Simple el pronostico va plegado: manda la tendencia. Direccion y confianza quedan a la vista.
+        <details className="fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary>
+            <span className="fold-title">Statistical price forecast · {HORIZON_LABEL[h]}</span>
+            <Chip direction={hz.forecast.direction} />
+            <span className="muted">Confidence {hz.forecast.confidence.level}{hz.forecast.status === "Experimental" ? " · Experimental" : ""}</span>
+            <span className="link fold-more">{open ? "Hide" : "Show details"}</span>
+          </summary>
+          {open && <div className="fold-body">{forecast}</div>}
+        </details>
+      ) : (
+        <>
+          <h2 className="eyebrow">Statistical forecast</h2>
+          {forecast}
+        </>
+      )}
     </>
   );
 }
@@ -60,11 +81,8 @@ function Simple({ d, h }: { d: Detail; h: HorizonKey }) {
       <div className="split">
         <div className="main stack">
           <section className="panel">
-            <h2 className="eyebrow">The story in 30 seconds</h2>
-            <div className="story-item"><b>What is happening</b><span>{d.story.what}</span></div>
-            <div className="story-item"><b>Why</b><span>{d.story.why}</span></div>
+            <h2 className="eyebrow">The forecast in short</h2>
             <div className="story-item"><b>What could happen next</b><span>{t.happen}</span></div>
-            <div className="story-item"><b>Main risks</b><span>{d.story.risks}</span></div>
             <div className="story-item" style={{ marginBottom: 0 }}>
               <b>How reliable is this</b>
               <span>{t.reliability} <Link href="/track-record" className="link" style={{ fontWeight: 400 }}>See the track record</Link></span>

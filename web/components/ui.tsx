@@ -95,16 +95,9 @@ export function MarketCard({ m }: { m: Card }) {
           <TrendStrip trend={m.trend} />
         </>
       )}
-      <div className="card-bottom">
-        <div>
-          <div className="small-label">3-month forecast</div>
-          <Chip direction={o.direction} />
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div className="small-label">Confidence</div>
-          <ConfidenceBars level={o.confidence} />
-        </div>
-      </div>
+      <p className="card-forecast">
+        3-month statistical forecast: <b>{LABEL[o.direction]}</b> · {o.confidence} confidence
+      </p>
     </Link>
   );
 }

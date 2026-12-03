@@ -37,6 +37,8 @@ Referencias (solo lectura, no se editan):
   "Highly likely" solo con muestra >= 30, frecuencia >= 70% y z >= umbral de Bonferroni (mercados x plazos x lado); "Leaning" con z >= 2; si no, "No clear edge" o "Limited evidence".
   La misma regla juzga el lado alcista y el bajista. La historia es siempre la del propio mercado (no se mezclan) y se muestra aunque sean pocos casos, con una "solidez" Low/Medium/High. Textos por plantillas, sin IA. Estudios de factores (dólar, tasas reales, confianza de China, lluvia de Sudamérica, ENSO, sequía de EE.UU.):
   ninguno superó la corrección por comparaciones múltiples, así que no entran al puntaje; se re-miden cada trimestre.
+  Vista Simple de commodity (v1.1, pedido explícito, se aparta de las maquetas): primero la tendencia (por qué, otras cosas que miramos solo si se apartan de lo normal, riesgos, historia);
+  el pronóstico estadístico va plegado con dirección, confianza y "Experimental" siempre visibles. En las tarjetas el pronóstico es una línea secundaria.
   **Registro de tendencias** (`pipeline/trend_ledger.py`): cada corrida anota en `data/ledger/trends.jsonl` la tendencia publicada por mercado, plazo y fecha, y en `trend_outcomes.jsonl` lo que pasó al vencer el plazo.
   Mismas reglas que el registro de pronósticos (solo-anexar, hash encadenado, correcciones con `supersedes_id`). Si cambian las reglas de `trend.py`, subir `RULES_VERSION`. Track record cuenta aciertos solo en períodos que no se pisan.
   Los estudios de factores viven en `pipeline/studies/` (se re-corren cada trimestre).
