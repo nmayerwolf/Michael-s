@@ -198,6 +198,10 @@ def context_text(c: dict) -> str:
     if k == "rain":
         side = "below" if raw < 0 else "above"
         return f"Rain over the past 60 days in {c['where']} was {fmt_pct(raw, False)} {side} normal."
+    if k == "degdays":
+        what = "heating" if c["use"] == "heating" else "air conditioning"
+        side = "more" if raw > 0 else "less"
+        return f"US weather over the past 30 days called for {fmt_pct(raw, False)} {side} {what} than normal."
     if k == "usd":
         if c["vote"] == 0:
             return "The US dollar has been broadly steady over 3 months."

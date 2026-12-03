@@ -95,3 +95,18 @@ def test_una_fuente_caida_no_frena(monkeypatch):
         raise OSError("caida")
     monkeypatch.setattr(context, "fetch", falla)
     assert context.collect(AS_OF) == {}
+
+
+def test_grados_dia_en_gas_natural():
+    t = context.parse_temp([json.dumps({"daily": {"time": ["2026-01-01", "2026-07-01"], "temperature_2m_mean": [8.33, 28.33]}})])
+    assert list(t["hdd"].round(2)) == [10, 0] and list(t["cdd"].round(2)) == [0, 10]
+    dates = pd.date_range("2014-01-01", "2026-11-27", freq="D")
+    hdd = pd.Series(10.0, index=dates)
+    hdd[dates >= "2026-10-01"] = 13.0  # otoño 2026 mas frio que lo normal
+    df = pd.DataFrame({"observed_at": dates, "value": hdd.to_numpy(), "hdd": hdd.to_numpy(), "cdd": 0.0})
+    df["known_at"] = df["observed_at"] + pd.Timedelta(days=5)
+    r = context.readings({"temp": df}, "natgas", pd.Timestamp("2026-12-02"))[0]
+    assert r["id"] == "degdays" and r["use"] == "heating" and r["vote"] == 1
+    assert r["raw"] == pytest.approx(0.3)
+    assert texts.context_text(r) == "US weather over the past 30 days called for 30.0% more heating than normal."
+    assert context.readings({"temp": df}, "natgas", pd.Timestamp("2026-05-06")) == []  # primavera

@@ -4,6 +4,8 @@ Fuentes publicas sin clave (conector fetch -> validate):
   oni       indice ENSO de la NOAA (El Niño / La Niña), mensual
   drought   US Drought Monitor, % de EE.UU. en sequia (D1 o peor), semanal
   rain_*    lluvia diaria (reanalisis ERA5 via Open-Meteo, uso no comercial) en Mato Grosso, Parana y la pampa
+  temp      temperatura media diaria (ERA5 via Open-Meteo, uso no comercial) en 5 grandes ciudades de EE.UU.,
+            convertida en grados-dia de calefaccion y de aire acondicionado (base 18,3 °C = 65 °F)
   usd       indice del dolar (Yahoo DX-Y.NYB)
   real10    tasa real, leida del precio de los bonos del Tesoro atados a la inflacion (Yahoo TIP): si el bono
             baja, la tasa real sube (correlacion -0,96 con la tasa real a 10 años de la Fed en los cambios de 3 meses).
@@ -28,6 +30,10 @@ import yfinance as yf
 ONI_URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 DROUGHT_URL = "https://usdmdataservices.unl.edu/api/USStatistics/GetDroughtSeverityStatisticsByAreaPercent"
 RAIN_URL = "https://archive-api.open-meteo.com/v1/archive"
+CITIES = [(40.7, -74.0), (41.9, -87.6), (33.7, -84.4), (32.8, -96.8), (34.1, -118.2)]  # NY, Chicago, Atlanta, Dallas, LA
+DD_BASE = 18.33
+DD_WINDOW, DD_YEARS = 30, 10
+HEATING, COOLING = [11, 12, 1, 2, 3], [6, 7, 8, 9]
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 
 FRED = {"china": ("CHNBSCICP02STSAM", 75)}  # serie, rezago en dias
@@ -36,7 +42,7 @@ YAHOO_LAG = 2  # dias: la barra del dia puede no estar cerrada
 ATTEMPTS = 2
 REGIONS = {"matogrosso": (-13.0, -56.0), "parana": (-24.5, -51.5), "pampa": (-33.0, -61.0)}
 # dias maximos entre la ultima observacion y la fecha pedida; mas viejo que esto no se muestra
-STALE = {"oni": 110, "drought": 24, "rain": 16, "usd": 12, "real10": 12, "china": 160}
+STALE = {"oni": 110, "drought": 24, "rain": 16, "temp": 16, "usd": 12, "real10": 12, "china": 160}
 RAIN_START = 2001
 DROUGHT_YEARS = 7
 ONI_CENTER = {"DJF": 1, "JFM": 2, "FMA": 3, "MAM": 4, "AMJ": 5, "MJJ": 6, "JJA": 7, "JAS": 8, "ASO": 9,
@@ -45,6 +51,7 @@ ONI_CENTER = {"DJF": 1, "JFM": 2, "FMA": 3, "MAM": 4, "AMJ": 5, "MJJ": 6, "JJA":
 # mercado -> lecturas que le corresponden
 MARKETS = {
     "soybeans": ["enso", "drought", "rain"], "corn": ["enso", "drought", "rain"], "wheat": ["enso", "drought", "rain"],
+    "natgas": ["degdays"],
     "gold": ["usd", "real10"], "silver": ["usd", "real10"], "copper": ["usd", "china"],
 }
 # cultivo -> regiones y meses en que la lluvia importa
@@ -112,7 +119,32 @@ def parse_rain(text: str) -> pd.DataFrame:
                                 "value": pd.to_numeric(pd.Series(d["precipitation_sum"]), errors="coerce")}), 5)
 
 
+def parse_temp(texts: list[str]) -> pd.DataFrame:
+    """Grados-dia diarios promediando ciudades; un dia solo vale si estan todas."""
+    cities = []
+    for text in texts:
+        d = json.loads(text)["daily"]
+        cities.append(pd.Series(d["temperature_2m_mean"], index=pd.to_datetime(d["time"]), dtype=float))
+    t = pd.concat(cities, axis=1).dropna()
+    hdd, cdd = (DD_BASE - t).clip(lower=0).mean(axis=1), (t - DD_BASE).clip(lower=0).mean(axis=1)
+    return _stamp(pd.DataFrame({"observed_at": t.index, "value": (hdd + cdd).to_numpy(), "hdd": hdd.to_numpy(),
+                                "cdd": cdd.to_numpy()}), 5)
+
+
+def fetch_temp(today: pd.Timestamp, first_year: int | None = None) -> pd.DataFrame:
+    first = f"{first_year or today.year - DD_YEARS - 1}-01-01"
+    end = (today - pd.Timedelta(days=5)).date().isoformat()
+    texts = []
+    for lat, lon in CITIES:
+        texts.append(_get(f"{RAIN_URL}?latitude={lat}&longitude={lon}&start_date={first}&end_date={end}"
+                          "&daily=temperature_2m_mean&timezone=UTC"))
+        time.sleep(15)  # el limite por minuto de Open-Meteo cuenta los pedidos largos como muchos
+    return parse_temp(texts)
+
+
 def fetch(source: str, today: pd.Timestamp) -> pd.DataFrame:
+    if source == "temp":
+        return fetch_temp(today)
     if source == "oni":
         return parse_oni(_get(ONI_URL))
     if source == "drought":
@@ -135,7 +167,7 @@ def fetch(source: str, today: pd.Timestamp) -> pd.DataFrame:
 
 def validate(df: pd.DataFrame, source: str) -> pd.DataFrame:
     """Falla si la fuente devolvio algo que no sirve."""
-    min_rows = 3000 if source.startswith("rain_") else 150
+    min_rows = 3000 if source == "temp" or source.startswith("rain_") else 150
     if len(df) < min_rows:
         raise ValueError(f"muy pocos datos de {source}: {len(df)} (minimo {min_rows})")
     low, high = {"oni": (-4, 4), "drought": (0, 100), "usd": (50, 250), "real10": (50, 200),
@@ -145,7 +177,7 @@ def validate(df: pd.DataFrame, source: str) -> pd.DataFrame:
     return df
 
 
-SOURCES = ["oni", "drought", "usd", "real10", "china", *[f"rain_{r}" for r in REGIONS]]
+SOURCES = ["oni", "drought", "usd", "real10", "china", *[f"rain_{r}" for r in REGIONS], "temp"]  # temp al final: son pedidos pesados
 
 
 def collect(today: pd.Timestamp | None = None) -> dict[str, pd.DataFrame]:
@@ -177,6 +209,8 @@ def sample_data(end: str = "2026-12-01") -> dict[str, pd.DataFrame]:
            "china": series("china", "30D", 250, 5, 2, 75)}
     for r in REGIONS:
         out[f"rain_{r}"] = series(f"rain_{r}", "D", 9000, 4, 2, 5, True)
+    temp = series("temp", "D", 4300, 8, 1.5, 5, True)
+    out["temp"] = temp.assign(hdd=temp["value"], cdd=temp["value"])
     return out
 
 
@@ -233,6 +267,26 @@ def _rain(data, key, as_of):
             "vote": 1 if rank <= 0.25 else -1 if rank >= 0.75 else 0, "observed_at": last}
 
 
+def _degdays(data, key, as_of):
+    """Frio (nov-mar) o calor (jun-sep) de los ultimos 30 dias frente al mismo periodo de los 10 años previos."""
+    k = _known(data.get("temp"), as_of, STALE["temp"])
+    if k is None:
+        return None
+    end = k["observed_at"].iloc[-1]
+    col = "hdd" if end.month in HEATING else "cdd" if end.month in COOLING else None
+    if col is None:  # en primavera y otoño el clima casi no mueve el consumo
+        return None
+    total = k.set_index("observed_at")[col].rolling(DD_WINDOW).sum()
+    previous = [total.get(end - pd.DateOffset(years=y)) for y in range(1, DD_YEARS + 1)]
+    previous = np.array([x for x in previous if x is not None and not np.isnan(x)])
+    if len(previous) < 8 or np.isnan(total.iloc[-1]) or previous.mean() <= 0:
+        return None
+    rank = float((previous <= total.iloc[-1]).mean())
+    return {"id": "degdays", "kind": "climate", "raw": float(total.iloc[-1] / previous.mean() - 1), "rank": rank,
+            "use": "heating" if col == "hdd" else "cooling",
+            "vote": 1 if rank >= 0.8 else -1 if rank <= 0.2 else 0, "observed_at": end}
+
+
 def _change(source, supports):
     """Cambio porcentual de 3 meses; relevante si supera medio desvio de sus cambios historicos.
     supports: +1 si una suba apoya al precio del metal (bono TIP: tasa real a la baja), -1 si lo presiona (dolar)."""
@@ -258,7 +312,7 @@ def _china(data, key, as_of):
             "observed_at": k["observed_at"].iloc[-1]}
 
 
-READERS = {"enso": _enso, "drought": _drought, "rain": _rain, "usd": _change("usd", -1), "real10": _change("real10", 1),
+READERS = {"enso": _enso, "drought": _drought, "rain": _rain, "degdays": _degdays, "usd": _change("usd", -1), "real10": _change("real10", 1),
            "china": _china}
 
 
