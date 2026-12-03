@@ -276,7 +276,16 @@ export interface Detail {
   fundamentals?: { cot: CotBlock; eia?: EiaBlock; usda?: UsdaBlock }; // ausente en exports anteriores a v1.1; eia solo en energia, usda solo en agricultura
 }
 
+export interface TrendRecord {
+  recorded: number;
+  since: string | null;
+  rows: { horizon: TrendKey; recorded: number; resolved: number; independent: number; followed: number | null; usual: number | null }[];
+  latest: { market: string; market_id: string; date: string; states: Partial<Record<TrendKey, TrendState>> }[];
+  integrity: { ok: boolean; errors: string[]; lines: number; fingerprint: string };
+}
+
 export interface TrackRecord {
+  trends?: TrendRecord; // ausente en exports anteriores
   issued: number;
   resolved: number;
   beating: number;

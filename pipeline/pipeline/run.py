@@ -24,6 +24,7 @@ from pipeline import (
     news,
     prices,
     rolls,
+    trend_ledger,
     usda,
 )
 from pipeline.config import COMMODITIES, HORIZONS, data_dir
@@ -177,9 +178,15 @@ def run_markets(dfs: dict[str, pd.DataFrame], cots: dict[str, pd.DataFrame | Non
               f" | COT en modelo: {used}"
               + (f" | EIA en modelo: {eused}" if ef is not None else "")
               + (f" | USDA en modelo: {uused}" if uf is not None else ""), flush=True)
+    # las tendencias publicadas tambien quedan anotadas (solo-anexar) y se comparan con lo que paso despues
+    tr_path, tr_out = (base / "ledger" / f for f in trend_ledger.FILES)
+    added = sum(trend_ledger.record(tr_path, d["id"], d["trend"], d["last_date"], d["last_close"])
+                for d, _ in markets)
+    resolved = trend_ledger.resolve(tr_path, tr_out, dfs)
+    print(f"[trends] {added} tendencias anotadas, {resolved} resultados nuevos", flush=True)
     new = ledger.resolve_outcomes(fc_path, out_path, dfs)
     print(f"[ledger] {len(new)} resultados nuevos", flush=True)
-    errors = ledger.verify(fc_path) + ledger.verify(out_path)
+    errors = ledger.verify(fc_path) + ledger.verify(out_path) + trend_ledger.verify(base / "ledger")
     if errors:
         raise RuntimeError("registro corrupto: " + "; ".join(errors[:3]))
     export.write_all(base / "export", markets, fc_path, out_path, sample, headlines)

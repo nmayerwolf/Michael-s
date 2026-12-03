@@ -13,3 +13,6 @@ out/
 data/prices/
 data/sample/prices/
 *.tsbuildinfo
+
+# Datos descargados por los estudios
+pipeline/studies/data/

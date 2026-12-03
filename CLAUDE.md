@@ -16,7 +16,7 @@ Referencias (solo lectura, no se editan):
 - Pronósticos a 1 semana (5 días hábiles) y 3 meses (63). Siempre "Experimental" salvo que pasen las puertas de validación.
 - Web (7 pantallas, ver mockups): Overview; páginas de categoría Agriculture / Energy / Metals (misma plantilla); página de Commodity con toggle Simple/Profesional (misma plantilla para los 9); Track record.
 - FUERA de v1.0: auth, usuarios, base de datos, IA conversacional, alertas, fundamentales (USDA, EIA, etc.), COT, clima, curva de futuros, horizontes 6M/12M, otros mercados.
-  En la vista Profesional queda la caja "Coming next" con esos temas.
+  La v1.1 ya incorporó parte de esa lista (COT, EIA, USDA, clima como contexto y tendencias a 6M/12M, ver abajo); la caja "Coming next" de la vista Profesional lista lo que sigue pendiente.
 - v1.1 (en curso, por pedido explícito): fundamentales por fuente. **COT de la CFTC ya incluido** (`pipeline/cot.py`):
   contexto en la web (Profesional y una frase en Simple) y candidato a feature del Ridge. Solo entra al modelo si una ablación pareada
   (mismas fechas, con vs sin COT) lo mejora con t >= umbral de Bonferroni (~3; alpha 0,05 sobre las 30 comparaciones, sube con pocas muestras); si no, queda como contexto. `known_at` = martes del reporte + 7 días
@@ -34,9 +34,12 @@ Referencias (solo lectura, no se editan):
   **Tendencias** (`pipeline/trend.py`, v1.1, por pedido explícito): producto principal. Dónde está el mercado hoy en 4 plazos (actual, 3M, 6M, 12M; los de tendencia son propios y no tocan `HORIZONS`
   de los pronósticos ni el registro). Puntaje y estado salen solo de reglas técnicas fijas; los fundamentals (COT, EIA, USDA) se muestran como argumento descriptivo y NO suman al puntaje mientras
   no pasen la prueba de adopción (Bonferroni). Cada tendencia lleva su frecuencia histórica (casos independientes, sin solape, contra la tasa base) y de ahí sale la convicción:
-  "Highly likely" solo con muestra >= 30, frecuencia >= 70% y z >= umbral de Bonferroni (mercados x plazos x lado); "Leaning" con z >= 2; si no, "No clear edge" o "Not enough history".
+  "Highly likely" solo con muestra >= 30, frecuencia >= 70% y z >= umbral de Bonferroni (mercados x plazos x lado); "Leaning" con z >= 2; si no, "No clear edge" o "Limited evidence".
   La misma regla juzga el lado alcista y el bajista. La historia es siempre la del propio mercado (no se mezclan) y se muestra aunque sean pocos casos, con una "solidez" Low/Medium/High. Textos por plantillas, sin IA. Estudios de factores (dólar, tasas reales, confianza de China, lluvia de Sudamérica, ENSO, sequía de EE.UU.):
   ninguno superó la corrección por comparaciones múltiples, así que no entran al puntaje; se re-miden cada trimestre.
+  **Registro de tendencias** (`pipeline/trend_ledger.py`): cada corrida anota en `data/ledger/trends.jsonl` la tendencia publicada por mercado, plazo y fecha, y en `trend_outcomes.jsonl` lo que pasó al vencer el plazo.
+  Mismas reglas que el registro de pronósticos (solo-anexar, hash encadenado, correcciones con `supersedes_id`). Si cambian las reglas de `trend.py`, subir `RULES_VERSION`. Track record cuenta aciertos solo en períodos que no se pisan.
+  Los estudios de factores viven en `pipeline/studies/` (se re-corren cada trimestre).
   **Clima y macro como contexto** (`pipeline/context.py`, sin claves): ENSO (NOAA), sequía de EE.UU. (Drought Monitor) y lluvia de Brasil/Argentina en campaña (Open-Meteo, uso no comercial) para granos;
   índice del dólar y bono TIP como lectura de la tasa real (Yahoo; FRED no responde desde GitHub Actions) para oro y plata; dólar y confianza empresarial de China (OECD, no es el PMI) para cobre. Cada lectura muestra su fecha y la regla económica habitual,
   aclarando que no cambia la tendencia. Una fuente caída no frena la corrida; datos vencidos no se muestran; nunca entran al modelo ni al registro. Pendiente: grados-día para gas natural.

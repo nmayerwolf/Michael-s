@@ -22,4 +22,5 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]
+extend-exclude = ["studies"]  # scripts de investigacion
 line-length = 100

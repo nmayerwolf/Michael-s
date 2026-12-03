@@ -1,6 +1,7 @@
 import { CalibrationChart } from "@/components/CalibrationChart";
 import { Chip } from "@/components/ui";
 import { ProOnly } from "@/components/ProOnly";
+import { TrendRecordSection } from "@/components/TrendRecordSection";
 import { allIds, getDetail, getTrackRecord } from "@/lib/data";
 import { HORIZON_LABEL, dateShort, pctInt } from "@/lib/format";
 
@@ -20,10 +21,13 @@ export default function TrackRecordPage() {
     <>
       <h1 className="h1">Track record</h1>
       <p className="lede">
-        Every forecast is saved the day it is made and is never edited or deleted. When its time is up, we compare it
-        with what happened and with a simple benchmark. Misses are included.
+        Every trend and forecast is saved the day it is made and is never edited or deleted. When its time is up, we
+        compare it with what happened and with a simple benchmark. Misses are included.
       </p>
 
+      {t.trends && <TrendRecordSection t={t.trends} />}
+
+      <h2 className="eyebrow">Statistical forecasts</h2>
       <div className="stats">
         <div className="panel tight"><div className="small-label">Forecasts issued</div><div className="stat-n">{t.issued}</div></div>
         <div className="panel tight"><div className="small-label">Already resolved</div><div className="stat-n">{t.resolved}</div></div>

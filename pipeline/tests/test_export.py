@@ -99,6 +99,12 @@ def test_tendencia_en_el_json(out):
         assert card["label"] and card["verdict"] and card["conviction"] == t["conviction"]["level"]
 
 
+def test_tendencias_quedan_registradas(out):
+    t = _j(out / "export" / "track_record.json")["trends"]
+    assert t["integrity"]["ok"] and t["recorded"] == t["integrity"]["lines"] > 0
+    assert [r["horizon"] for r in t["rows"]] == ["1W", "3M", "6M", "12M"] and t["latest"]
+
+
 def test_track_record_y_registro(out):
     t = _j(out / "export" / "track_record.json")
     assert t["integrity"]["ok"] and t["integrity"]["fingerprint"]

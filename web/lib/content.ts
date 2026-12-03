@@ -54,8 +54,8 @@ export const COMING_NEXT: Record<string, string[]> = {
 export const PRO_COMING_NEXT = [
   "Supply and demand, stock-to-use (USDA WASDE)",
   "Futures curve and spreads",
-  "Weather and crop conditions",
-  "6 and 12-month scenarios",
+  "Weather for natural gas demand",
+  "6 and 12-month price scenarios",
 ];
 
 export const DISCLAIMER =

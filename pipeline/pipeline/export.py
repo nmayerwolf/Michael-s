@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline import indicators as ind
-from pipeline import ledger, texts, trend
+from pipeline import ledger, texts, trend, trend_ledger
 from pipeline.backtest import MIN_TESTS
 from pipeline.config import GROUPS, HORIZONS, MODEL_VERSION
 from pipeline.usda import STALE_DAYS
@@ -283,6 +283,7 @@ def build_track_record(summaries: list[dict], fc_path: Path, out_path: Path, as_
                       "fingerprint": (last_hash[:4] + "…" + last_hash[-4:]) if last_hash else "",
                       "checked_on": as_of},
         "table": rows, "calibration": calib, "recent": recent,
+        "trends": trend_ledger.summary(fc_path.parent, names),
     }
 
 
