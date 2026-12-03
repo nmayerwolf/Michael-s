@@ -43,6 +43,33 @@ export interface NewsData {
   items: NewsItem[];
 }
 
+export type TrendKey = "1W" | "3M" | "6M" | "12M";
+export type TrendState = "up" | "down" | "sideways";
+export type Solidity = "Low" | "Medium" | "High";
+
+export interface TrendCard {
+  state: TrendState;
+  strong: boolean;
+  label: string;
+  verdict: string;
+  solidity: Solidity | null;
+}
+
+export interface TrendDriver {
+  id: string;
+  kind: "technical" | "fundamental";
+  vote: number;
+  raw: number;
+  text: string;
+}
+
+export interface Trend extends Omit<TrendCard, "solidity"> {
+  score: number;
+  drivers: TrendDriver[];
+  conviction: { level: "high" | "lean" | "none" | "untested"; solidity: Solidity | null; n?: number; freq?: number; base?: number };
+  text: { headline: string; body: string; verdict: string; testing: string };
+}
+
 export interface Card {
   id: string;
   name: string;
@@ -54,6 +81,7 @@ export interface Card {
   spark: number[];
   outlook: Record<HorizonKey, Outlook>;
   pro?: Record<HorizonKey, ProRow>; // ausente en exports anteriores
+  trend?: Record<TrendKey, TrendCard>; // ausente en exports anteriores
 }
 
 export interface Group {
@@ -224,6 +252,7 @@ export interface Detail {
   last_date: string;
   story: { what: string; why: string; risks: string };
   horizons: Record<HorizonKey, HorizonData>;
+  trend?: Record<TrendKey, Trend>; // ausente en exports anteriores
   series: {
     date: string[];
     close: number[];

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Chart } from "./Chart";
 import { cropOption, inventoryOption, macdOption, positioningOption, priceOption, rsiOption, seasonOption } from "./chartOptions";
 import { Change, Chip, ConfidenceBars } from "./ui";
+import { TrendPanel } from "./TrendPanel";
 import { useView } from "./ViewProvider";
 import { PRO_COMING_NEXT } from "@/lib/content";
 import { HORIZON_ADJ, HORIZON_LABEL, dateLong, dateShort, level, pct, price } from "@/lib/format";
@@ -25,6 +26,8 @@ export function CommodityView({ d }: { d: Detail }) {
         <Change value={d.change_pct} />
         <span className="muted" style={{ fontSize: 13 }}>· Closing price, data as of {dateShort(d.last_date)}</span>
       </div>
+      <TrendPanel d={d} />
+      <h2 className="eyebrow">Statistical forecast</h2>
       <div className="tabs" role="group" aria-label="Forecast horizon">
         {(["1W", "3M"] as const).map((k) => (
           <button key={k} type="button" aria-pressed={h === k} onClick={() => setH(k)}>

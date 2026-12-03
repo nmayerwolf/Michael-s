@@ -1,7 +1,7 @@
 // Piezas visuales pequenas, sin estado. Direccion = color + icono + texto (nunca solo color).
 import Link from "next/link";
-import type { Card, Direction, Level } from "@/lib/types";
-import { pct, price } from "@/lib/format";
+import type { Card, Direction, Level, TrendState } from "@/lib/types";
+import { TREND_KEYS, TREND_LABEL, pct, price } from "@/lib/format";
 
 const LABEL: Record<Direction, string> = { bullish: "Bullish", neutral: "Neutral", bearish: "Bearish" };
 
@@ -15,6 +15,35 @@ export function Chip({ direction }: { direction: Direction }) {
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">{icon}</svg>
       {LABEL[direction]}
     </span>
+  );
+}
+
+const TREND_CLASS: Record<TrendState, Direction> = { up: "bullish", down: "bearish", sideways: "neutral" };
+
+/** Tendencia: mismo criterio que la direccion (color + icono + texto). */
+export function TrendChip({ state, label }: { state: TrendState; label: string }) {
+  const icon =
+    state === "up" ? <path d="M3 10l4-6 4 6z" fill="currentColor" /> :
+    state === "down" ? <path d="M3 4l4 6 4-6z" fill="currentColor" /> :
+    <path d="M2 7h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />;
+  return (
+    <span className={`chip ${TREND_CLASS[state]}`}>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">{icon}</svg>
+      {label}
+    </span>
+  );
+}
+
+export function TrendStrip({ trend }: { trend: NonNullable<Card["trend"]> }) {
+  return (
+    <div className="trend-strip">
+      {TREND_KEYS.map((k) => (
+        <div key={k}>
+          <div className="small-label">{TREND_LABEL[k]}</div>
+          <TrendChip state={trend[k].state} label={{ up: "Up", down: "Down", sideways: "Sideways" }[trend[k].state]} />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -60,9 +89,15 @@ export function MarketCard({ m }: { m: Card }) {
         <Change value={m.change_pct} />
       </div>
       <Spark values={m.spark} label={`${m.name} price, last 60 days`} />
+      {m.trend && (
+        <>
+          <div className="small-label" style={{ marginTop: 12, fontWeight: 600 }}>Trend</div>
+          <TrendStrip trend={m.trend} />
+        </>
+      )}
       <div className="card-bottom">
         <div>
-          <div className="small-label">3-month outlook</div>
+          <div className="small-label">3-month forecast</div>
           <Chip direction={o.direction} />
         </div>
         <div style={{ textAlign: "right" }}>

@@ -41,6 +41,9 @@ export function dateLong(iso: string): string {
   return `${dateShort(iso)}, ${iso.slice(0, 4)}`;
 }
 
+export const TREND_KEYS = ["1W", "3M", "6M", "12M"] as const;
+export const TREND_LABEL = { "1W": "Now", "3M": "3 months", "6M": "6 months", "12M": "12 months" } as const;
+
 export const HORIZON_LABEL = { "1W": "1 week", "3M": "3 months" } as const;
 /** Forma adjetiva: "3-month outlook". */
 export const HORIZON_ADJ = { "1W": "1-week", "3M": "3-month" } as const;
