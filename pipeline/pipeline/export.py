@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from pipeline import indicators as ind
-from pipeline import ledger, texts
+from pipeline import ledger, texts, trend
 from pipeline.backtest import MIN_TESTS
 from pipeline.config import GROUPS, HORIZONS, MODEL_VERSION
 from pipeline.usda import STALE_DAYS
@@ -166,6 +166,11 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
     eia = (fundamentals or {}).get("eia", {})
     story = texts.story(cfg["name"], cfg["group"], stats, cot.get("mm_rank3y"),
                         eia.get("sentence"), (fundamentals or {}).get("usda", {}).get("sentence"))
+    tr = trend.trend_now(feat, cfg)
+    for h in trend.TERMS:  # textos de la tendencia (plantillas) pegados a cada lectura; 4 plazos
+        tr[h]["text"] = texts.trend_texts(cfg["name"], tr[h])
+        for d in tr[h]["drivers"]:
+            d["text"] = texts.driver_text(d)
     per_h = {}
     for h in HORIZONS:
         f = fcs[h]
@@ -181,7 +186,7 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
         "last_close": last, "change_pct": last / prev - 1,
         "last_date": pd.Timestamp(df["date"].iloc[-1]).date().isoformat(),
     }
-    detail = {**head, "story": story, "horizons": per_h, "series": series,
+    detail = {**head, "story": story, "horizons": per_h, "trend": tr, "series": series,
               "seasonality": ind.seasonality(df), "fundamentals": fundamentals or {"cot": {"status": "unavailable"}}}
     if price_adjustment:  # serie historica ajustada por cambios de contrato (ver rolls.py)
         detail["price_adjustment"] = price_adjustment
@@ -191,10 +196,14 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
                     "status": fcs[h]["status"], "n_tested": bts[h]["n"], "brier_skill": bts[h].get("brier_skill"),
                     "hit_rate": bts[h].get("hit_rate"), "gate_passed": bool(bts[h]["gate"]["passed"])}
                 for h in HORIZONS},
+        "trend": {h: {**{k: tr[h][k] for k in ("state", "strong", "label", "score", "tech_lean", "fund_lean", "disagree")},
+                      "verdict": tr[h]["text"]["verdict"], "conviction": tr[h]["conviction"]["level"],
+                      "solidity": tr[h]["conviction"].get("solidity")}
+                  for h in trend.TERMS},
         "outlook": {h: {"direction": fcs[h]["direction"],
                         "confidence": fcs[h]["confidence"]["level"],
                         "p_up": fcs[h]["p_up"]} for h in HORIZONS},
-        "dist50": stats["dist50"], "forecast3m": fcs["3M"], "backtest": bts,
+        "trend_full": tr, "dist50": stats["dist50"], "forecast3m": fcs["3M"], "backtest": bts,
     }
     return detail, summary
 
@@ -205,7 +214,7 @@ def build_index(summaries: list[dict]) -> dict:
         ms = [s for s in summaries if s["group"] == g]
         if not ms:
             continue
-        cards = [{k: v for k, v in s.items() if k not in ("forecast3m", "backtest", "dist50")}
+        cards = [{k: v for k, v in s.items() if k not in ("forecast3m", "backtest", "dist50", "trend_full")}
                  for s in ms]
         groups.append({"id": g, "name": GROUP_NAMES[g], "blurb": GROUP_BLURB[g], "markets": cards})
     return {"groups": groups, "headlines": texts.overview(summaries)}

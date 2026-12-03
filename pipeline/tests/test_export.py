@@ -66,14 +66,37 @@ def test_textos_simple_dentro_del_limite_y_sin_numeros_de_ia(out):
     assert all(texts.words(b) <= texts.MAX_WORDS for b in blocks)
 
 
-def test_titulares_con_todos_neutrales():
-    f = {"exp_log_return": 0.0, "sigma_h": 0.1, "direction": "neutral"}
+def _tr(state, score, disagree=False):
+    return {"state": state, "strong": abs(score) >= 0.6, "label": {"up": "Uptrend", "down": "Downtrend",
+            "sideways": "Sideways"}[state], "score": score, "tech_lean": "up" if score > 0 else "down",
+            "fund_lean": None, "disagree": disagree, "drivers": [], "horizon": "3M",
+            "follow_through": {"n": 0, "n_up": 0, "n_down": 0},
+            "conviction": {"level": "none", "side": "up" if score > 0 else "down", "n": 40, "freq": 0.5, "base": 0.5}}
+
+
+def test_titulares_de_tendencia():
     bt = {"gate": {"passed": False}}
-    ms = [{"name": n, "dist50": 0.0, "forecast3m": f, "backtest": {"1W": bt, "3M": bt}}
-          for n in ("A", "B")]
+    ms = [{"name": n, "backtest": {"1W": bt, "3M": bt}, "trend_full": {"3M": _tr(st, sc, dis)}}
+          for n, st, sc, dis in (("A", "up", 0.7, False), ("B", "down", -0.4, True), ("C", "sideways", 0.1, False))]
     h = texts.overview(ms)
-    assert "No market has a strong outlook" in h[1]["title"]
-    assert h[2]["title"].startswith("0 of 4")
+    assert h[0]["title"].startswith("1 of 3 markets are in an uptrend and 1 in a downtrend")
+    assert "A has the strongest trend" in h[1]["title"]
+    assert "disagree on B" in h[2]["title"]
+
+
+def test_tendencia_en_el_json(out):
+    d = _j(out / "export" / "commodity" / "soybeans.json")
+    idx = _j(out / "export" / "index.json")
+    for h in ("1W", "3M", "6M", "12M"):
+        t = d["trend"][h]
+        assert t["state"] in ("up", "down", "sideways") and -1 <= t["score"] <= 1
+        assert t["drivers"] and all(x["text"] for x in t["drivers"])
+        assert texts.words(t["text"]["body"]) <= texts.MAX_WORDS and t["follow_through"]["n"] > 0
+        assert t["text"]["verdict"] and t["text"]["testing"]
+        assert t["conviction"]["level"] in ("high", "lean", "none", "untested")
+        assert "trend_full" not in idx["groups"][0]["markets"][0]
+        card = idx["groups"][0]["markets"][0]["trend"][h]
+        assert card["label"] and card["verdict"] and card["conviction"] == t["conviction"]["level"]
 
 
 def test_track_record_y_registro(out):

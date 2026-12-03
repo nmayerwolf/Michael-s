@@ -31,6 +31,12 @@ Referencias (solo lectura, no se editan):
   **Noticias** (`pipeline/news.py`): titulares de los RSS públicos de EIA, OilPrice, Mining.com, Investing.com y Farm Progress, etiquetados por palabras clave (sin IA).
   Solo se guarda titular, medio, hora y enlace; son contexto en la web (resumen, categorías y cada commodity), nunca insumo del modelo ni del registro. Una fuente caída no frena la corrida.
   La vista Profesional también agrega, en resumen y categorías, la tabla técnica de modelo y, en track record, la tabla de las 30 comparaciones de fuentes extra.
+  **Tendencias** (`pipeline/trend.py`, v1.1, por pedido explícito): producto principal. Dónde está el mercado hoy en 4 plazos (actual, 3M, 6M, 12M; los de tendencia son propios y no tocan `HORIZONS`
+  de los pronósticos ni el registro). Puntaje y estado salen solo de reglas técnicas fijas; los fundamentals (COT, EIA, USDA) se muestran como argumento descriptivo y NO suman al puntaje mientras
+  no pasen la prueba de adopción (Bonferroni). Cada tendencia lleva su frecuencia histórica (casos independientes, sin solape, contra la tasa base) y de ahí sale la convicción:
+  "Highly likely" solo con muestra >= 30, frecuencia >= 70% y z >= umbral de Bonferroni (mercados x plazos x lado); "Leaning" con z >= 2; si no, "No clear edge" o "Not enough history".
+  La misma regla juzga el lado alcista y el bajista. La historia es siempre la del propio mercado (no se mezclan) y se muestra aunque sean pocos casos, con una "solidez" Low/Medium/High. Textos por plantillas, sin IA. Estudios de factores (dólar, tasas reales, confianza de China, lluvia de Sudamérica, ENSO, sequía de EE.UU.):
+  ninguno superó la corrección por comparaciones múltiples, así que no entran al puntaje; se re-miden cada trimestre.
 
 ## Stack
 - Monorepo: `/pipeline` (Python), `/web` (Next.js + TypeScript), `/data` (archivos generados), `/docs`.

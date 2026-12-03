@@ -152,47 +152,118 @@ def horizon_texts(f: dict, bt: dict, group: str, paths: dict) -> dict:
     }
 
 
+FUND_NAME = {"cot": "fund positioning", "eia": "inventories", "usda": "crop conditions"}
+LEAN = {"up": "higher", "down": "lower", "flat": "in no clear direction"}
+
+
+def driver_text(d: dict) -> str:
+    """Frase de una lectura de la tendencia (d: id, raw, detail)."""
+    k, raw = d["id"], d["raw"]
+    if k in ("dist50", "dist200"):
+        n = "50-day" if k == "dist50" else "200-day"
+        side = _near(raw, 0.01)
+        return f"Price is {side} its {n} average" + ("" if side == "close to" else f" ({fmt_pct(raw, False)})") + "."
+    if k in ("mom21", "mom60", "mom126", "mom252"):
+        span = {"mom21": "month", "mom60": "3 months", "mom126": "6 months", "mom252": "12 months"}[k]
+        return f"Price {'rose' if raw > 0 else 'fell'} {fmt_pct(raw, False)} over the past {span}."
+    if k == "macd":
+        return f"Short-term momentum (MACD) is {'positive' if raw > 0 else 'negative'}."
+    if k == "cross":
+        return f"The 50-day average is {'above' if raw > 0 else 'below'} the 200-day average."
+    if k == "cot":
+        if raw >= 0.6:
+            return "Funds are leaning bullish compared with the past 3 years."
+        if raw <= 0.4:
+            return "Funds are leaning bearish compared with the past 3 years."
+        return "Fund positioning is near its usual level."
+    if k == "eia":
+        return inventories(d.get("detail"), raw) or ""
+    if k == "usda":
+        return crop_condition(d.get("detail"), raw, True) or ""
+    return ""
+
+
+def _phrase(t: dict) -> str:
+    if t["state"] == "sideways":
+        return "moving sideways"
+    word = t["label"].lower()
+    return f"in {'an' if word[0] in 'aeiou' else 'a'} {word}"
+
+
+def trend_texts(name: str, t: dict) -> dict:
+    """Titular, cuerpo y nota de validacion de la tendencia (plantillas; la tendencia sale de reglas fijas)."""
+    funds = [FUND_NAME[d["id"]] for d in t["drivers"] if d["kind"] == "fundamental"]
+    body = ("Price action shows no clear direction." if t["tech_lean"] == "flat"
+            else f"Price action points {LEAN[t['tech_lean']]}.")
+    if funds:
+        fl = t["fund_lean"]
+        body += f" Fundamentals ({', '.join(funds)}) " + ("are neutral." if fl == "flat" else f"point {LEAN[fl]}.")
+        if t["disagree"]:
+            body += " They disagree, so treat this trend with extra caution."
+    else:
+        body += " No fundamentals data was available, so this is a price-only trend."
+    if funds:
+        body += " Fundamentals add context but do not change the call."
+    return {"headline": f"{name} is {_phrase(t)}", "body": body, **verdict(t)}
+
+
+LATER = {"1W": "a week later", "3M": "3 months later", "6M": "6 months later", "12M": "12 months later"}
+
+
+def verdict(t: dict) -> dict:
+    """Veredicto, frase de historia propia y solidez (plantillas, sin IA). Siempre muestra los casos que haya."""
+    c, hz = t["conviction"], t.get("horizon", "3M")
+    if t["state"] == "sideways":
+        return {"verdict": "No clear direction",
+                "testing": "Price is not trending, so there is no direction to compare with its history."}
+    side = "higher" if c["side"] == "up" else "lower"
+    if not c.get("n"):
+        return {"verdict": "Limited evidence", "testing": "There is no earlier case of this trend in this market's history."}
+    when = f" since {c['since']}" if c.get("since") else ""
+    hits = round(c["freq"] * c["n"])
+    freq = (f"With a trend like this, this market was {side} {LATER[hz]} in {hits} of {c['n']} past cases{when} "
+            f"({c['freq'] * 100:.0f}%; usually {c['base'] * 100:.0f}%).")
+    if c["level"] == "high":
+        return {"verdict": f"Highly likely {side}", "testing": freq}
+    if c["level"] == "lean":
+        return {"verdict": f"Leaning {side}", "testing": freq + " A lean, not a prediction."}
+    if c["level"] == "untested":
+        return {"verdict": "Limited evidence", "testing": freq + " Too few cases to rely on this number."}
+    return {"verdict": "No clear edge", "testing": freq + " That is not clearly better than usual."}
+
+
 def overview(markets: list[dict]) -> list[dict]:
-    """Tres titulares del Overview a partir de los pronosticos 3M de todos los mercados."""
-    rows = []
-    for m in markets:
-        f = m["forecast3m"]
-        rows.append({**m, "z": f["exp_log_return"] / f["sigma_h"]})
-    out = []
-    flat = min(rows, key=lambda r: abs(r["z"]))
-    near = _near(flat["dist50"])
-    if flat["forecast3m"]["direction"] == "neutral":
-        out.append({
-            "title": f"{flat['name']} is moving sideways",
-            "body": f"Price is {near} its 50-day average and our 3-month view is neutral. "
-                    "Nothing strong is pushing either way.",
-        })
+    """Tres titulares del Overview a partir de la tendencia de mediano plazo (3M) de todos los mercados."""
+    tr = [(m, m["trend_full"]["3M"]) for m in markets]
+    ups = [m["name"] for m, t in tr if t["state"] == "up"]
+    downs = [m["name"] for m, t in tr if t["state"] == "down"]
+    side = len(markets) - len(ups) - len(downs)
+    parts = []
+    if ups:
+        parts.append("Uptrends: " + ", ".join(ups) + ".")
+    if downs:
+        parts.append("Downtrends: " + ", ".join(downs) + ".")
+    if side:
+        parts.append(f"{side} moving sideways.")
+    out = [{
+        "title": f"{len(ups)} of {len(markets)} markets are in an uptrend and {len(downs)} in a downtrend",
+        "body": " ".join(parts) + " Medium-term trend from price action; fundamentals are shown as context.",
+    }]
+    m, t = max(tr, key=lambda x: abs(x[1]["score"]))
+    tx = trend_texts(m["name"], t)
+    out.append({"title": f"{m['name']} has the strongest trend: {t['label'].lower()}",
+                "body": tx["body"]})
+    split = [m["name"] for m, t in tr if t["disagree"]]
+    if split:
+        lead = ", ".join(split[:-1]) + " and " + split[-1] if len(split) > 1 else split[0]
+        out.append({"title": f"Technicals and fundamentals disagree on {lead}",
+                    "body": "Price action and fundamentals point in opposite directions there. Treat those trends with extra caution."})
     else:
+        passed = sum(1 for m in markets for h in ("1W", "3M") if m["backtest"][h]["gate"]["passed"])
+        total = len(markets) * 2
         out.append({
-            "title": f"{flat['name']} has the most balanced outlook",
-            "body": f"Our 3-month view is {flat['forecast3m']['direction']}, but the lean is small.",
+            "title": "No market has technicals and fundamentals pulling in opposite directions",
+            "body": f"{passed} of {total} statistical forecasts have beaten a simple benchmark in testing; "
+                    "until more do, forecasts stay experimental.",
         })
-    top = [r for r in sorted(rows, key=lambda r: -abs(r["z"])) if r["forecast3m"]["direction"] != "neutral"]
-    top = top[:3]
-    if top:
-        names = [r["name"] for r in top]
-        lead = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
-        verb = "have" if len(names) > 1 else "has"
-        leans = ", ".join(f"{r['name']} {r['forecast3m']['direction']}" for r in top)
-        out.append({
-            "title": f"{lead} {verb} the strongest outlook{'s' if len(names) > 1 else ''}",
-            "body": f"Our 3-month views: {leans}. Strongest still means a modest lean, not a prediction.",
-        })
-    else:
-        out.append({
-            "title": "No market has a strong outlook today",
-            "body": f"All {len(rows)} of the 3-month views are neutral. That is a valid result, not missing data.",
-        })
-    passed = sum(1 for m in markets for h in ("1W", "3M") if m["backtest"][h]["gate"]["passed"])
-    total = len(markets) * 2
-    out.append({
-        "title": f"{passed} of {total} outlooks have beaten a simple benchmark in testing",
-        "body": "Until more do, every forecast stays experimental and confidence stays low."
-                if passed < total else "Forecasts can still be wrong. See the track record.",
-    })
     return out
