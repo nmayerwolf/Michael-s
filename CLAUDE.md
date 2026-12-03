@@ -43,7 +43,7 @@ Referencias (solo lectura, no se editan):
   Mismas reglas que el registro de pronósticos (solo-anexar, hash encadenado, correcciones con `supersedes_id`). Si cambian las reglas de `trend.py`, subir `RULES_VERSION`. Track record cuenta aciertos solo en períodos que no se pisan.
   Los estudios de factores viven en `pipeline/studies/` (se re-corren cada trimestre).
   **Clima y macro como contexto** (`pipeline/context.py`, sin claves): ENSO (NOAA), sequía de EE.UU. (Drought Monitor) y lluvia de Brasil/Argentina en campaña (Open-Meteo, uso no comercial) para granos;
-  índice del dólar y bono TIP como lectura de la tasa real (Yahoo; FRED no responde desde GitHub Actions) para oro y plata; dólar y confianza empresarial de China (OECD, no es el PMI) para cobre. Cada lectura muestra su fecha y la regla económica habitual,
+  índice del dólar y bono TIP como lectura de la tasa real (Yahoo; FRED no responde desde GitHub Actions) para oro y plata; dólar y confianza empresarial de China (pedida directo a la OECD; no es el PMI) para cobre. Cada lectura muestra su fecha y la regla económica habitual,
   aclarando que no cambia la tendencia. Una fuente caída no frena la corrida; datos vencidos no se muestran; nunca entran al modelo ni al registro. Gas natural: grados-día en 5 ciudades de EE.UU. (Open-Meteo), calefacción nov-mar y aire acondicionado jun-sep, últimos 30 días contra los 10 años previos (en pruebas no anticipó el precio).
 
 ## Stack

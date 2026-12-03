@@ -10,7 +10,8 @@ Fuentes publicas sin clave (conector fetch -> validate):
   real10    tasa real, leida del precio de los bonos del Tesoro atados a la inflacion (Yahoo TIP): si el bono
             baja, la tasa real sube (correlacion -0,96 con la tasa real a 10 años de la Fed en los cambios de 3 meses).
             Se usa Yahoo porque FRED no responde desde GitHub Actions
-  china     confianza empresarial de China (FRED/OECD CHNBSCICP02STSAM); no hay PMI chino gratuito
+  china     confianza empresarial manufacturera de China (OECD, saldo desestacionalizado, la misma serie que
+            FRED CHNBSCICP02STSAM); se pide a la OECD porque FRED no responde desde GitHub Actions. No es el PMI
 
 Cada fila lleva observed_at y known_at (conservador); una lectura solo usa filas con known_at <= fecha pedida.
 Un dato vencido no se muestra. La direccion de cada lectura es la regla economica habitual, fijada de antemano:
@@ -34,9 +35,11 @@ CITIES = [(40.7, -74.0), (41.9, -87.6), (33.7, -84.4), (32.8, -96.8), (34.1, -11
 DD_BASE = 18.33
 DD_WINDOW, DD_YEARS = 30, 10
 HEATING, COOLING = [11, 12, 1, 2, 3], [6, 7, 8, 9]
-FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
+CHINA_URL = ("https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_STES@DF_BTS,/CHN.M......."
+             "?startPeriod=2000-01&format=csvfile")
+CHINA_SERIES = {"MEASURE": "BCICP", "UNIT_MEASURE": "PB", "ACTIVITY": "C", "ADJUSTMENT": "Y"}
+CHINA_LAG = 75  # dias desde fin de mes
 
-FRED = {"china": ("CHNBSCICP02STSAM", 75)}  # serie, rezago en dias
 YAHOO = {"usd": "DX-Y.NYB", "real10": "TIP"}
 YAHOO_LAG = 2  # dias: la barra del dia puede no estar cerrada
 ATTEMPTS = 2
@@ -64,7 +67,7 @@ RAIN_RULES = {
 
 def _get(url: str) -> str:
     headers = {"User-Agent": "commodity-intelligence/1.0"}
-    if url.startswith(DROUGHT_URL):  # solo esta API necesita pedir JSON; FRED se cuelga con cabeceras extra
+    if url.startswith(DROUGHT_URL):  # solo esta API necesita pedir JSON
         headers["Accept"] = "application/json"
     req = Request(url, headers=headers)
     for attempt in range(1, ATTEMPTS + 1):
@@ -98,12 +101,12 @@ def parse_drought(text: str) -> pd.DataFrame:
     return _stamp(pd.DataFrame({"observed_at": obs, "value": pd.to_numeric(raw["d1"], errors="coerce")}), 3)
 
 
-def parse_fred(text: str, lag_days: int, monthly: bool = False) -> pd.DataFrame:
+def parse_china(text: str) -> pd.DataFrame:
     raw = pd.read_csv(io.StringIO(text))
-    obs = pd.to_datetime(raw.iloc[:, 0])
-    if monthly:
-        obs = obs + pd.offsets.MonthEnd(0)
-    return _stamp(pd.DataFrame({"observed_at": obs, "value": pd.to_numeric(raw.iloc[:, 1], errors="coerce")}), lag_days)
+    for column, code in CHINA_SERIES.items():
+        raw = raw[raw[column] == code]
+    obs = pd.to_datetime(raw["TIME_PERIOD"], format="%Y-%m") + pd.offsets.MonthEnd(0)
+    return _stamp(pd.DataFrame({"observed_at": obs, "value": pd.to_numeric(raw["OBS_VALUE"], errors="coerce")}), CHINA_LAG)
 
 
 def parse_yahoo(close: pd.Series) -> pd.DataFrame:
@@ -152,9 +155,8 @@ def fetch(source: str, today: pd.Timestamp) -> pd.DataFrame:
                                   f"&enddate={today.month}/{today.day}/{today.year}&statisticsType=1"))
     if source in YAHOO:
         return parse_yahoo(yf.Ticker(YAHOO[source]).history(period="10y", auto_adjust=False)["Close"])
-    if source in FRED:
-        series, lag = FRED[source]
-        return parse_fred(_get(FRED_URL + series), lag, monthly=source == "china")
+    if source == "china":
+        return parse_china(_get(CHINA_URL))
     lat, lon = REGIONS[source.removeprefix("rain_")]
     end = today - pd.Timedelta(days=5)
     parts = []

@@ -17,10 +17,12 @@ def test_parsers_y_known_at_posterior_a_la_observacion():
     oni = context.parse_oni(" SEAS YR TOTAL ANOM\n DJF 2026 25.0 -0.9\n NDJ 2025 25.1 -0.8\n")
     assert list(oni["observed_at"].dt.strftime("%Y-%m-%d")) == ["2025-12-31", "2026-01-31"]
     dm = context.parse_drought(json.dumps([{"mapDate": "2026-11-24T00:00:00", "d1": 31.5}]))
-    fred = context.parse_fred("observation_date,DFII10\n2026-11-30,2.1\n2026-12-01,.\n", 1)
+    china = context.parse_china("MEASURE,UNIT_MEASURE,ACTIVITY,ADJUSTMENT,TIME_PERIOD,OBS_VALUE\n"
+                                "BCICP,PB,C,Y,2026-10,-1.4\nBCICP,PB,C,Y,2026-09,0.2\nXX,PB,C,Y,2026-10,9\n")
+    assert list(china["value"]) == [0.2, -1.4] and china["observed_at"].iloc[-1] == pd.Timestamp("2026-10-31")
     rain = context.parse_rain(json.dumps({"daily": {"time": ["2026-11-20"], "precipitation_sum": [3.2]}}))
-    assert dm["value"].iloc[0] == 31.5 and len(fred) == 1
-    for df in (oni, dm, fred, rain):
+    assert dm["value"].iloc[0] == 31.5
+    for df in (oni, dm, china, rain):
         assert (df["known_at"] > df["observed_at"]).all()
 
 
