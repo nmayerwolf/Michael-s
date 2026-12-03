@@ -70,6 +70,15 @@ export interface Trend extends Omit<TrendCard, "solidity"> {
   text: { headline: string; body: string; verdict: string; testing: string };
 }
 
+export interface ContextItem {
+  id: string;
+  kind: "climate" | "macro";
+  vote: number;
+  raw: number;
+  observed_at: string;
+  text: string;
+}
+
 export interface Card {
   id: string;
   name: string;
@@ -253,6 +262,7 @@ export interface Detail {
   story: { what: string; why: string; risks: string };
   horizons: Record<HorizonKey, HorizonData>;
   trend?: Record<TrendKey, Trend>; // ausente en exports anteriores
+  context?: ContextItem[]; // clima y macro; ausente en exports anteriores, vacio en energia
   series: {
     date: string[];
     close: number[];

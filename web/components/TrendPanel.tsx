@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { TrendChip } from "./ui";
 import { useView } from "./ViewProvider";
-import { TREND_KEYS, TREND_LABEL, pctInt } from "@/lib/format";
-import type { Detail, TrendDriver, TrendKey } from "@/lib/types";
+import { TREND_KEYS, TREND_LABEL, dateShort, pctInt } from "@/lib/format";
+import type { ContextItem, Detail, TrendDriver, TrendKey } from "@/lib/types";
 
 const VOTE = (v: number) => (v >= 0.25 ? "▲ Supports higher" : v <= -0.25 ? "▼ Supports lower" : "• Neutral");
 const VOTE_CLASS = (v: number) => (v >= 0.25 ? "up" : v <= -0.25 ? "down" : "muted");
@@ -22,6 +22,36 @@ function Reasons({ title, items, pro }: { title: string; items: TrendDriver[]; p
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+const READ_AS = (v: number) => (v > 0 ? "▲ Usually read as higher" : v < 0 ? "▼ Usually read as lower" : "• Neutral");
+
+function Context({ items }: { items: ContextItem[] }) {
+  const groups = [
+    { title: "Weather", items: items.filter((x) => x.kind === "climate") },
+    { title: "Economy and currency", items: items.filter((x) => x.kind === "macro") },
+  ].filter((g) => g.items.length);
+  if (!groups.length) return null;
+  return (
+    <div className="context">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <b>{g.title} (context only)</b>
+          <ul className="reasons">
+            {g.items.map((c) => (
+              <li key={c.id}>
+                <span className={`vote ${VOTE_CLASS(c.vote)}`}>{READ_AS(c.vote)}</span>
+                <span>{c.text} <span className="muted">({dateShort(c.observed_at)})</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+        These follow common economic reasoning. In our tests none predicted prices convincingly, so they do not change the trend.
+      </p>
     </div>
   );
 }
@@ -70,6 +100,7 @@ export function TrendPanel({ d }: { d: Detail }) {
           </p>
         </div>
       </div>
+      <Context items={d.context ?? []} />
     </section>
   );
 }

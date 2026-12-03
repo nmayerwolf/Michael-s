@@ -155,7 +155,8 @@ def usda_block(commodity: str, usda: pd.DataFrame | None, uf: pd.DataFrame | Non
 
 def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
                  fcs: dict, bts: dict, fundamentals: dict | None = None,
-                 price_adjustment: dict | None = None) -> tuple[dict, dict]:
+                 price_adjustment: dict | None = None,
+                 context_items: list[dict] | None = None) -> tuple[dict, dict]:
     """Devuelve (detalle JSON, resumen interno para indice/titulares)."""
     c = df["close"]
     last, prev = float(c.iloc[-1]), float(c.iloc[-2])
@@ -188,6 +189,8 @@ def build_market(key: str, cfg: dict, df: pd.DataFrame, feat: pd.DataFrame,
     }
     detail = {**head, "story": story, "horizons": per_h, "trend": tr, "series": series,
               "seasonality": ind.seasonality(df), "fundamentals": fundamentals or {"cot": {"status": "unavailable"}}}
+    # clima y macro: contexto con fecha propia; no suma a la tendencia ni al modelo
+    detail["context"] = [{**c, "text": texts.context_text(c)} for c in context_items or []]
     if price_adjustment:  # serie historica ajustada por cambios de contrato (ver rolls.py)
         detail["price_adjustment"] = price_adjustment
     summary = {

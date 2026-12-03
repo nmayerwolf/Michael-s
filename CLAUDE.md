@@ -37,6 +37,9 @@ Referencias (solo lectura, no se editan):
   "Highly likely" solo con muestra >= 30, frecuencia >= 70% y z >= umbral de Bonferroni (mercados x plazos x lado); "Leaning" con z >= 2; si no, "No clear edge" o "Not enough history".
   La misma regla juzga el lado alcista y el bajista. La historia es siempre la del propio mercado (no se mezclan) y se muestra aunque sean pocos casos, con una "solidez" Low/Medium/High. Textos por plantillas, sin IA. Estudios de factores (dólar, tasas reales, confianza de China, lluvia de Sudamérica, ENSO, sequía de EE.UU.):
   ninguno superó la corrección por comparaciones múltiples, así que no entran al puntaje; se re-miden cada trimestre.
+  **Clima y macro como contexto** (`pipeline/context.py`, sin claves): ENSO (NOAA), sequía de EE.UU. (Drought Monitor) y lluvia de Brasil/Argentina en campaña (Open-Meteo, uso no comercial) para granos;
+  dólar y tasa real a 10 años (FRED) para oro y plata; dólar y confianza empresarial de China (OECD, no es el PMI) para cobre. Cada lectura muestra su fecha y la regla económica habitual,
+  aclarando que no cambia la tendencia. Una fuente caída no frena la corrida; datos vencidos no se muestran; nunca entran al modelo ni al registro. Pendiente: grados-día para gas natural.
 
 ## Stack
 - Monorepo: `/pipeline` (Python), `/web` (Next.js + TypeScript), `/data` (archivos generados), `/docs`.

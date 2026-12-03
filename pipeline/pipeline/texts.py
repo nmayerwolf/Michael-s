@@ -183,6 +183,35 @@ def driver_text(d: dict) -> str:
     return ""
 
 
+def context_text(c: dict) -> str:
+    """Frase de una lectura de clima o macro (plantillas)."""
+    k, raw = c["id"], c["raw"]
+    if k == "enso":
+        if raw <= -0.5:
+            return f"La Niña conditions in the Pacific (index {raw:+.1f}): a usual risk for South American crops."
+        if raw >= 0.5:
+            return f"El Niño conditions in the Pacific (index {raw:+.1f})."
+        return f"No El Niño or La Niña in the Pacific (index {raw:+.1f})."
+    if k == "drought":
+        how = "more than usual" if c["vote"] > 0 else "less than usual" if c["vote"] < 0 else "about usual"
+        return f"{raw:.0f}% of the US is in drought, {how} for the past 5 years."
+    if k == "rain":
+        side = "below" if raw < 0 else "above"
+        return f"Rain over the past 60 days in {c['where']} was {fmt_pct(raw, False)} {side} normal."
+    if k == "usd":
+        if c["vote"] == 0:
+            return "The US dollar has been broadly steady over 3 months."
+        return f"The US dollar {'rose' if raw > 0 else 'fell'} {fmt_pct(raw, False)} over 3 months."
+    if k == "real10":
+        if c["vote"] == 0:
+            return f"US real interest rates are broadly steady ({c['level']:.1f}% on 10 years)."
+        return f"US real interest rates {'rose' if raw > 0 else 'fell'} over 3 months, to {c['level']:.1f}% on 10 years."
+    if k == "china":
+        side = "above" if c["vote"] > 0 else "below"
+        return f"China business confidence is {side} its long-run middle (OECD survey, not the PMI)."
+    return ""
+
+
 def _phrase(t: dict) -> str:
     if t["state"] == "sideways":
         return "moving sideways"
