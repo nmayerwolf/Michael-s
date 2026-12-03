@@ -24,6 +24,31 @@ def test_parsers_y_known_at_posterior_a_la_observacion():
         assert (df["known_at"] > df["observed_at"]).all()
 
 
+def test_yahoo_y_direccion_de_dolar_y_tasa_real():
+    idx = pd.bdate_range("2023-01-02", periods=800, tz="America/New_York")
+    base = [100.0] * 700 + [100 + 0.2 * i for i in range(100)]  # sube fuerte al final
+    close = pd.Series(base, index=idx) + pd.Series([0.01 * (i % 7) for i in range(800)], index=idx)
+    df = context.parse_yahoo(close)
+    assert (df["known_at"] - df["observed_at"]).dt.days.eq(2).all()
+    as_of = df["known_at"].iloc[-1]
+    got = {r["id"]: r for r in context.readings({"usd": df, "real10": df}, "gold", as_of)}
+    assert got["usd"]["vote"] == -1  # dolar fuerte presiona
+    assert got["real10"]["vote"] == 1  # el bono TIP sube: tasa real a la baja, apoya
+    assert "real interest rates fell" in texts.context_text(got["real10"])
+
+
+def test_reintenta_una_fuente_que_falla(monkeypatch):
+    calls = []
+    def flaky(req, timeout):
+        calls.append(1)
+        raise TimeoutError()
+    monkeypatch.setattr(context, "urlopen", flaky)
+    monkeypatch.setattr(context.time, "sleep", lambda s: None)
+    with pytest.raises(TimeoutError):
+        context._get(context.ONI_URL)
+    assert len(calls) == context.ATTEMPTS
+
+
 def test_cada_mercado_recibe_sus_lecturas(data):
     en_campana = context.sample_data(end="2027-01-20")
     as_of = pd.Timestamp("2027-01-21")

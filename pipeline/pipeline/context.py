@@ -4,8 +4,10 @@ Fuentes publicas sin clave (conector fetch -> validate):
   oni       indice ENSO de la NOAA (El Niño / La Niña), mensual
   drought   US Drought Monitor, % de EE.UU. en sequia (D1 o peor), semanal
   rain_*    lluvia diaria (reanalisis ERA5 via Open-Meteo, uso no comercial) en Mato Grosso, Parana y la pampa
-  usd       dolar amplio de la Fed (FRED DTWEXBGS)
-  real10    tasa real a 10 años (FRED DFII10)
+  usd       indice del dolar (Yahoo DX-Y.NYB)
+  real10    tasa real, leida del precio de los bonos del Tesoro atados a la inflacion (Yahoo TIP): si el bono
+            baja, la tasa real sube (correlacion -0,96 con la tasa real a 10 años de la Fed en los cambios de 3 meses).
+            Se usa Yahoo porque FRED no responde desde GitHub Actions
   china     confianza empresarial de China (FRED/OECD CHNBSCICP02STSAM); no hay PMI chino gratuito
 
 Cada fila lleva observed_at y known_at (conservador); una lectura solo usa filas con known_at <= fecha pedida.
@@ -21,16 +23,20 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
+import yfinance as yf
 
 ONI_URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 DROUGHT_URL = "https://usdmdataservices.unl.edu/api/USStatistics/GetDroughtSeverityStatisticsByAreaPercent"
 RAIN_URL = "https://archive-api.open-meteo.com/v1/archive"
 FRED_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id="
 
-FRED = {"usd": ("DTWEXBGS", 7), "real10": ("DFII10", 1), "china": ("CHNBSCICP02STSAM", 75)}  # serie, rezago en dias
+FRED = {"china": ("CHNBSCICP02STSAM", 75)}  # serie, rezago en dias
+YAHOO = {"usd": "DX-Y.NYB", "real10": "TIP"}
+YAHOO_LAG = 2  # dias: la barra del dia puede no estar cerrada
+ATTEMPTS = 2
 REGIONS = {"matogrosso": (-13.0, -56.0), "parana": (-24.5, -51.5), "pampa": (-33.0, -61.0)}
 # dias maximos entre la ultima observacion y la fecha pedida; mas viejo que esto no se muestra
-STALE = {"oni": 110, "drought": 24, "rain": 16, "usd": 24, "real10": 12, "china": 160}
+STALE = {"oni": 110, "drought": 24, "rain": 16, "usd": 12, "real10": 12, "china": 160}
 RAIN_START = 2001
 DROUGHT_YEARS = 7
 ONI_CENTER = {"DJF": 1, "JFM": 2, "FMA": 3, "MAM": 4, "AMJ": 5, "MJJ": 6, "JJA": 7, "JAS": 8, "ASO": 9,
@@ -54,8 +60,15 @@ def _get(url: str) -> str:
     if url.startswith(DROUGHT_URL):  # solo esta API necesita pedir JSON; FRED se cuelga con cabeceras extra
         headers["Accept"] = "application/json"
     req = Request(url, headers=headers)
-    with urlopen(req, timeout=90) as r:
-        return r.read().decode()
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urlopen(req, timeout=45) as r:
+                return r.read().decode()
+        except OSError:  # incluye URLError y TimeoutError
+            if attempt == ATTEMPTS:
+                raise
+            time.sleep(3)
+    raise AssertionError("inalcanzable")
 
 
 def _stamp(df: pd.DataFrame, lag_days: int) -> pd.DataFrame:
@@ -86,6 +99,13 @@ def parse_fred(text: str, lag_days: int, monthly: bool = False) -> pd.DataFrame:
     return _stamp(pd.DataFrame({"observed_at": obs, "value": pd.to_numeric(raw.iloc[:, 1], errors="coerce")}), lag_days)
 
 
+def parse_yahoo(close: pd.Series) -> pd.DataFrame:
+    dates = pd.DatetimeIndex(close.index)
+    if dates.tz is not None:
+        dates = dates.tz_localize(None)
+    return _stamp(pd.DataFrame({"observed_at": dates.normalize(), "value": close.to_numpy(dtype=float)}), YAHOO_LAG)
+
+
 def parse_rain(text: str) -> pd.DataFrame:
     d = json.loads(text)["daily"]
     return _stamp(pd.DataFrame({"observed_at": pd.to_datetime(d["time"]),
@@ -98,6 +118,8 @@ def fetch(source: str, today: pd.Timestamp) -> pd.DataFrame:
     if source == "drought":
         return parse_drought(_get(f"{DROUGHT_URL}?aoi=us&startdate=1/1/{today.year - DROUGHT_YEARS}"
                                   f"&enddate={today.month}/{today.day}/{today.year}&statisticsType=1"))
+    if source in YAHOO:
+        return parse_yahoo(yf.Ticker(YAHOO[source]).history(period="10y", auto_adjust=False)["Close"])
     if source in FRED:
         series, lag = FRED[source]
         return parse_fred(_get(FRED_URL + series), lag, monthly=source == "china")
@@ -116,7 +138,7 @@ def validate(df: pd.DataFrame, source: str) -> pd.DataFrame:
     min_rows = 3000 if source.startswith("rain_") else 150
     if len(df) < min_rows:
         raise ValueError(f"muy pocos datos de {source}: {len(df)} (minimo {min_rows})")
-    low, high = {"oni": (-4, 4), "drought": (0, 100), "usd": (50, 250), "real10": (-5, 10),
+    low, high = {"oni": (-4, 4), "drought": (0, 100), "usd": (50, 250), "real10": (50, 200),
                  "china": (-100, 200)}.get(source, (0, 2000))
     if not df["value"].between(low, high).all():
         raise ValueError(f"valores fuera de rango en {source}")
@@ -151,7 +173,7 @@ def sample_data(end: str = "2026-12-01") -> dict[str, pd.DataFrame]:
         return _stamp(pd.DataFrame({"observed_at": dates, "value": np.abs(value) if positive else value}), lag)
 
     out = {"oni": series("oni", "30D", 300, 0, 0.6, 40), "drought": series("drought", "7D", 360, 35, 8, 3, True),
-           "usd": series("usd", "B", 2500, 115, 2, 7), "real10": series("real10", "B", 2500, 1.5, 0.3, 1),
+           "usd": series("usd", "B", 2500, 105, 2, 2), "real10": series("real10", "B", 2500, 110, 1.5, 2),
            "china": series("china", "30D", 250, 5, 2, 75)}
     for r in REGIONS:
         out[f"rain_{r}"] = series(f"rain_{r}", "D", 9000, 4, 2, 5, True)
@@ -211,18 +233,19 @@ def _rain(data, key, as_of):
             "vote": 1 if rank <= 0.25 else -1 if rank >= 0.75 else 0, "observed_at": last}
 
 
-def _change(source):
-    """Cambio de 3 meses; relevante si supera medio desvio de sus cambios historicos. Si baja, apoya al precio."""
+def _change(source, supports):
+    """Cambio porcentual de 3 meses; relevante si supera medio desvio de sus cambios historicos.
+    supports: +1 si una suba apoya al precio del metal (bono TIP: tasa real a la baja), -1 si lo presiona (dolar)."""
     def read(data, key, as_of):
         k = _known(data.get(source), as_of, STALE[source])
         if k is None or len(k) < 600:
             return None
-        chg = k["value"] - k["value"].shift(63)
+        chg = k["value"] / k["value"].shift(63) - 1
         sd = float(chg.std())
         now = float(chg.iloc[-1])
-        raw = now / float(k["value"].iloc[-64]) if source == "usd" else now
-        return {"id": source, "kind": "macro", "raw": raw, "level": float(k["value"].iloc[-1]),
-                "vote": -1 if now > 0.5 * sd else 1 if now < -0.5 * sd else 0, "observed_at": k["observed_at"].iloc[-1]}
+        return {"id": source, "kind": "macro", "raw": now, "level": float(k["value"].iloc[-1]),
+                "vote": supports if now > 0.5 * sd else -supports if now < -0.5 * sd else 0,
+                "observed_at": k["observed_at"].iloc[-1]}
     return read
 
 
@@ -235,7 +258,7 @@ def _china(data, key, as_of):
             "observed_at": k["observed_at"].iloc[-1]}
 
 
-READERS = {"enso": _enso, "drought": _drought, "rain": _rain, "usd": _change("usd"), "real10": _change("real10"),
+READERS = {"enso": _enso, "drought": _drought, "rain": _rain, "usd": _change("usd", -1), "real10": _change("real10", 1),
            "china": _china}
 
 

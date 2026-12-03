@@ -204,8 +204,10 @@ def context_text(c: dict) -> str:
         return f"The US dollar {'rose' if raw > 0 else 'fell'} {fmt_pct(raw, False)} over 3 months."
     if k == "real10":
         if c["vote"] == 0:
-            return f"US real interest rates are broadly steady ({c['level']:.1f}% on 10 years)."
-        return f"US real interest rates {'rose' if raw > 0 else 'fell'} over 3 months, to {c['level']:.1f}% on 10 years."
+            return "US inflation-protected bonds are broadly steady, so real interest rates have moved little."
+        moved, rates = ("rose", "fell") if raw > 0 else ("fell", "rose")
+        return (f"US inflation-protected bonds {moved} {fmt_pct(raw, False)} over 3 months, "
+                f"a sign real interest rates {rates}.")
     if k == "china":
         side = "above" if c["vote"] > 0 else "below"
         return f"China business confidence is {side} its long-run middle (OECD survey, not the PMI)."
